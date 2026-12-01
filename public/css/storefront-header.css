@@ -10,7 +10,7 @@
   z-index: -1;
   pointer-events: none;
   border-radius: 9999px;
-  background: rgba(255,255,255,.07);
+  background: var(--nav-glass-fill, rgba(255,255,255,.07));
   -webkit-backdrop-filter: blur(8px) saturate(180%) brightness(1.15);
   backdrop-filter: blur(8px) saturate(180%) brightness(1.15);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 -1px 0 rgba(255,255,255,.15),
@@ -31,19 +31,13 @@
 }
 .storefront-header .nav-inner > .nav-glass {
   inset: 4px 6px;
-  opacity: 0;
-  visibility: hidden;
+  opacity: 1;
+  visibility: visible;
   transition: opacity 260ms ease, visibility 260ms step-end;
 }
-.nav.storefront-header{background:#fff;backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:1px solid #ebebeb;box-shadow:none;flex:none;transition:background .2s,backdrop-filter .2s,border-color .2s}
-/* Show the glass immediately in Shop and after scrolling on other pages. */
-.nav.storefront-header.is-scrolled:not(.is-menu-open),
-body:has(#storefront-content > :is(.shop-page, ramo-home-hero[data-scrolled]),
-  #storefront-content > .catalog-view[data-catalog-active="1"] > :is(.shop-page, ramo-home-hero[data-scrolled]),
-  #storefront-content > .catalog-view[data-catalog-active="1"] > .catalog-view-loading,
-  #storefront-content > .catalog-transient-loading[data-catalog-glass],
-  #nav-loading-shell:not([hidden]) > :is(.nav-shell-shapes--home, .nav-shell-shapes--shop))
-> .nav.storefront-header:not(.is-menu-open) {
+.nav.storefront-header{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:1px solid transparent;box-shadow:none;flex:none;transition:background .2s,backdrop-filter .2s,border-color .2s}
+/* Every storefront page and loading state uses the same glass header. */
+.nav.storefront-header {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
@@ -66,18 +60,27 @@ body:has(#storefront-content > :is(.shop-page, ramo-home-hero[data-scrolled]),
   & :is(.nav-icon-btn, .nav-links a, .header-search-link, .nav-hamburger):hover { background: #ffffff24; }
 }
 
+/* Keep the storefront header anchored on document-scrolling pages.
+   overflow-x:hidden makes the body a scroll container and breaks sticky positioning. */
+html:not(.catalog-keep-alive) body {
+  overflow-x: clip;
+}
+
 /* Keep content at the same initial position, then let it scroll behind the bar.
    Equal padding and overlap also preserve cached scroll distances. */
 html.catalog-keep-alive #storefront-content{margin-block-start:calc(-1 * var(--storefront-header-height))}
 html.catalog-keep-alive .catalog-view{padding-block-start:var(--storefront-header-height);scroll-padding-block-start:calc(var(--storefront-header-height) + 12px)}
-@media(max-width:600px){
-  /* Cached Home and Shop scroll inside a panel. Filtered pages use the document. */
-  html.catalog-page:not(.catalog-keep-alive),
-  .catalog-view:is([data-catalog-view="/"],[data-catalog-view="/shop"]){
+@media(max-width:768px){
+  /* Use the same content width in loading panels, full pages and embedded pages.
+     Visible scrollbars otherwise shift the header during the iframe handoff. */
+  html,
+  .catalog-view,
+  .catalog-transient-loading{
     scrollbar-width:none;
   }
-  html.catalog-page:not(.catalog-keep-alive)::-webkit-scrollbar,
-  .catalog-view:is([data-catalog-view="/"],[data-catalog-view="/shop"])::-webkit-scrollbar{
+  html::-webkit-scrollbar,
+  .catalog-view::-webkit-scrollbar,
+  .catalog-transient-loading::-webkit-scrollbar{
     display:none;
   }
 }
@@ -305,8 +308,8 @@ html.catalog-keep-alive .catalog-transient-loading--product{padding-block-start:
 body:has(#storefront-content > ramo-home-hero, .catalog-view[data-catalog-active="1"] > ramo-home-hero) > .nav.storefront-header {
   position: fixed;
   inset: 0 0 auto;
-  color: #171717;
-  box-shadow: 0 3px 14px rgb(0 0 0 / 9%);
+  color: white;
+  box-shadow: none;
   transition: background-color 300ms, backdrop-filter 300ms, -webkit-backdrop-filter 300ms,
     color 300ms, border-color 300ms, box-shadow 300ms;
 }
@@ -425,11 +428,17 @@ ramo-home-hero::before {
     scroll-padding-block-end: var(--mobile-nav-height);
   }
 
+  :root {
+    --mobile-dock-inset: 6px;
+    --mobile-dock-gap: 4px;
+    --mobile-dock-bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--mobile-nav-viewport-offset, 0px)) + var(--mobile-dock-gap));
+    --mobile-dock-height: calc(var(--mobile-nav-height) - 2 * var(--mobile-dock-gap));
+  }
   #mob-nav {
-    inset-inline: 6px;
+    inset-inline: var(--mobile-dock-inset);
     width: auto;
-    bottom: calc(var(--mobile-nav-viewport-offset, 0px) + 4px);
-    height: calc(var(--mobile-nav-height) - 8px) !important;
+    bottom: var(--mobile-dock-bottom);
+    height: var(--mobile-dock-height) !important;
     min-height: 0 !important;
     border: 0;
     border-radius: 9999px;
@@ -462,4 +471,13 @@ ramo-home-hero::before {
 }
 .storefront-header .nav-user-btn:is(.nav-signin-btn, .nav-account-btn):hover {
   background-color: rgb(255 255 255 / 14%);
+}
+
+/* Mobile header controls use the shared glass surface rather than individual tiles. */
+@media (max-width: 768px) {
+  .nav.storefront-header :is(.header-search-link, .nav-hamburger) {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
 }

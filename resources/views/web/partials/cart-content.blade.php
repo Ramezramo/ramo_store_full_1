@@ -219,6 +219,7 @@
       </div>
 
       <div class="cart-checkout-bar">
+        <span class="nav-glass" aria-hidden="true"></span>
         <div class="cart-checkout-warning cart-checkout-warning-bar" data-cart-checkout-warning @if(!$hasUnavailableItems) hidden @endif>{{ $cartRtl ? 'فيه منتج غير متوفر. شيله من السلة عشان تقدر تكمل الطلب.' : 'Remove out-of-stock items to continue.' }}</div>
         <div class="cart-checkout-total"><span>{{ $cartRtl ? 'الإجمالي' : 'Total' }}</span><strong id="cart-sticky-total">{{ number_format($total, 2) }} EGP</strong></div>
         <a @unless($hasUnavailableItems) href="{{ $checkoutUrl }}" @endunless class="cart-checkout-button{{ $hasUnavailableItems ? ' is-blocked' : '' }}" data-cart-checkout @if($hasUnavailableItems) aria-disabled="true" tabindex="-1" @endif>{{ $cartRtl ? 'إتمام الطلب' : 'Checkout' }} <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M12 5l7 7-7 7"/></svg></a>
