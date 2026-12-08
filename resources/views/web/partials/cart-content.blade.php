@@ -91,25 +91,33 @@
                       @foreach(\App\Support\ProductAttributes::visible($item['attrs'] ?? []) as $k => $v)
                         @php
                           $attributeLabel = $cartRtl ? (['color' => 'اللون', 'size' => 'المقاس'][strtolower($k)] ?? $k) : ucfirst($k);
-                          $attributeValue = $cartRtl ? (['black' => 'أسود', 'white' => 'أبيض', 'nude' => 'بيج', 'navy' => 'كحلي', 'red' => 'أحمر', 'blue' => 'أزرق', 'grey' => 'رمادي', 'gray' => 'رمادي', 'brown' => 'بني', 'khaki' => 'كاكي', 'sand' => 'رملي', 'green' => 'أخضر', 'pink' => 'وردي'][strtolower($v)] ?? $v) : $v;
+                          $attributeValue = $cartRtl ? (['full size' => 'كامل', 'black' => 'أسود', 'white' => 'أبيض', 'nude' => 'بيج', 'navy' => 'كحلي', 'red' => 'أحمر', 'blue' => 'أزرق', 'grey' => 'رمادي', 'gray' => 'رمادي', 'brown' => 'بني', 'khaki' => 'كاكي', 'sand' => 'رملي', 'green' => 'أخضر', 'pink' => 'وردي'][strtolower($v)] ?? $v) : $v;
                         @endphp
                         <span class="cart-item-variant"><strong>{{ $attributeLabel }}</strong> {{ $attributeValue }}</span>
                       @endforeach
                     </div>
                   @endif
-                  <div class="cart-item-pricing">
-                    <span class="cart-item-unit">{{ number_format($item['price'], 2) }} EGP {{ $cartRtl ? 'للقطعة' : 'each' }}</span>
-                    <strong class="cart-item-line" id="sub-{{ $rowId }}">{{ number_format($item['price'] * $item['qty'], 2) }} EGP</strong>
-                    <span class="cart-item-old" id="sub-old-{{ $rowId }}" style="{{ (!empty($item['regular_price']) && $item['regular_price'] > $item['price']) ? '' : 'display:none' }}">{{ !empty($item['regular_price']) ? number_format($item['regular_price'] * $item['qty'], 2) . ' EGP' : '' }}</span>
-                  </div>
-                  @if(!empty($item['sku']) || !empty($item['model_number']))
-                    <details class="cart-item-references">
-                      <summary>{{ $cartRtl ? 'تفاصيل المنتج' : 'Product details' }}</summary>
-                      @if(!empty($item['sku']))<p>SKU: {{ $item['sku'] }}</p>@endif
-                      @if(!empty($item['model_number']))<p>{{ $cartRtl ? 'رقم الموديل' : 'Model number' }}: {{ $item['model_number'] }}</p>@endif
-                    </details>
-                  @endif
                 </div>
+                <dl class="cart-item-pricing">
+                  <div class="cart-item-price-row">
+                    <dt>{{ $cartRtl ? 'سعر القطعة' : 'Unit price' }}</dt>
+                    <dd class="cart-item-unit"><bdi>{{ number_format($item['price'], 2) }} EGP</bdi></dd>
+                  </div>
+                  <div class="cart-item-price-row">
+                    <dt>{{ $cartRtl ? 'الكمية' : 'Quantity' }}</dt>
+                    <dd class="cart-item-quantity"><bdi>{{ $item['qty'] }}</bdi></dd>
+                  </div>
+                  <div class="cart-item-price-row cart-item-price-row--total">
+                    <dt>{{ $cartRtl ? 'إجمالي المنتج' : 'Item total' }}</dt>
+                    <dd><strong class="cart-item-line" id="sub-{{ $rowId }}"><bdi>{{ number_format($item['price'] * $item['qty'], 2) }} EGP</bdi></strong></dd>
+                  </div>
+                  @if(!empty($item['regular_price']) && $item['regular_price'] > $item['price'])
+                    <div class="cart-item-price-row cart-item-price-row--original">
+                      <dt>{{ $cartRtl ? 'قبل خصم المنتج' : 'Before item discount' }}</dt>
+                      <dd><s class="cart-item-old" id="sub-old-{{ $rowId }}"><bdi>{{ number_format($item['regular_price'] * $item['qty'], 2) }} EGP</bdi></s></dd>
+                    </div>
+                  @endif
+                </dl>
                 <div class="cart-item-controls">
                   @php
                     $itemMinimum = (int) ($item['minimum_qty'] ?? 1);
@@ -136,6 +144,13 @@
                     </button>
                   </form>
                 </div>
+                  @if(!empty($item['sku']) || !empty($item['model_number']))
+                    <details class="cart-item-references">
+                      <summary>{{ $cartRtl ? 'تفاصيل المنتج' : 'Product details' }}</summary>
+                      @if(!empty($item['sku']))<p>SKU: {{ $item['sku'] }}</p>@endif
+                      @if(!empty($item['model_number']))<p>{{ $cartRtl ? 'رقم الموديل' : 'Model number' }}: {{ $item['model_number'] }}</p>@endif
+                    </details>
+                  @endif
               </article>
             @endforeach
           </div>

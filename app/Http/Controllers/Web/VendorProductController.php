@@ -216,6 +216,13 @@ class VendorProductController extends Controller
             $vars       = DB::table('product_variations')->where('product_id', $productId)->get();
 
             if ($vars->isEmpty()) continue;
+            $failures = app(\App\Services\Catalog\ProductPublicationValidator::class)->variationFailures($vars);
+            if ($failures) throw ValidationException::withMessages(['colors' => $failures]);
+
+            if (in_array($action, ['increase_price', 'decrease_price'], true) && $value == 0.0) {
+                $newPrices[$productId] = ['discount' => (float) ($productRow->discount_percentage ?? 0)];
+                continue;
+            }
 
             switch ($action) {
 
@@ -228,6 +235,9 @@ class VendorProductController extends Controller
                     ]);
                     foreach ($vars as $v) {
                         $newSale = round((float) $v->regular_price * (1 - $discPct / 100), 2);
+                        if ($newSale < 0.01) {
+                            throw ValidationException::withMessages(['value' => 'The final price must be at least 0.01 EGP. Reduce the discount.']);
+                        }
                         DB::table('product_variations')->where('id', $v->id)->update([
                             'sale_price' => $newSale,
                             'price'      => $newSale,
@@ -259,13 +269,17 @@ class VendorProductController extends Controller
                     $discPct = (float) ($productRow->discount_percentage ?? 0);
                     DB::table('products_data')->where('id', $productId)->update(['updated_at' => $now]);
                     foreach ($vars as $v) {
-                        $newReg  = max(1, round((float) $v->regular_price * $factor, 2));
-                        if (! is_finite($newReg) || $newReg > 99999999.99) {
-                            throw ValidationException::withMessages(['value' => 'The resulting price exceeds the supported maximum.']);
+                        $newReg  = round((float) $v->regular_price * $factor, 2);
+                        if (! is_finite($newReg) || $newReg < 0.01 || $newReg > 99999999.99) {
+                            throw ValidationException::withMessages(['value' => 'The resulting price must be between 0.01 and 99,999,999.99 EGP.']);
                         }
                         $newSale = $discPct > 0
                             ? round($newReg * (1 - $discPct / 100), 2)
-                            : $newReg;
+                            : round($newReg * ((float) $v->regular_price > 0
+                                ? min(1, (float) $v->price / (float) $v->regular_price) : 1), 2);
+                        if ($newSale < 0.01) {
+                            throw ValidationException::withMessages(['value' => 'The final price must be at least 0.01 EGP.']);
+                        }
                         DB::table('product_variations')->where('id', $v->id)->update([
                             'regular_price' => $newReg,
                             'sale_price'    => $newSale,
@@ -277,6 +291,7 @@ class VendorProductController extends Controller
                     break;
             }
 
+            $this->syncProductVariationState($productId);
             $updated++;
         }
 
@@ -323,12 +338,39 @@ class VendorProductController extends Controller
     // ─────────────────────────────────────────────────────────────────────
     public function store(Request $request)
     {
-        return $this->persistProduct(fn () => $this->storeProduct($request));
+        $request->validate(['submission_key' => 'nullable|uuid']);
+        return $this->persistProduct(function () use ($request) {
+            $key = $request->input('submission_key');
+            $vendorId = $this->vendor()->id;
+            if ($key) {
+                // Serialize creates for this vendor before checking the receipt. The receipt
+                // and product commit together, so a failed save remains safe to retry.
+                DB::table('vendor_users')->where('id', $vendorId)->lockForUpdate()->first();
+                $receipt = DB::table('vendor_product_submissions')->where('vendor_id', $vendorId)
+                    ->where('submission_key', $key)->first();
+                if ($receipt) {
+                    $request->attributes->set('stored_product_id', $receipt->product_id);
+                    if ($request->input('save_action') === 'save_preview'
+                        && DB::table('products_data')->where('id', $receipt->product_id)->where('vendor_id', $vendorId)->exists()) {
+                        return redirect()->route('vendor.products.preview', $receipt->product_id);
+                    }
+                    return redirect()->route('vendor.products')
+                        ->with('success', 'This product was already saved.');
+                }
+            }
+            $response = $this->storeProduct($request);
+            if ($key) DB::table('vendor_product_submissions')->insert([
+                'vendor_id' => $vendorId, 'submission_key' => $key,
+                'product_id' => $request->attributes->get('stored_product_id'), 'created_at' => now(),
+            ]);
+            return $response;
+        });
     }
 
     private function storeProduct(Request $request)
     {
         $vendor        = $this->vendor();
+        if ($request->input('save_action') === 'save_preview') $request->merge(['status' => 'draft']);
         $hasVariations = $request->boolean('has_variations');
 
         $this->validateProductInput($request);
@@ -350,11 +392,7 @@ class VendorProductController extends Controller
         $whatsapp           = $this->buildWhatsapp($request);
         $searchText         = $this->buildSearchText($request, $translations, $attributes, $tags);
 
-        $regularPrice       = (float) $request->input('regular_price', 0);
-        $discountPct        = (float) $request->input('discount_percentage', 0);
-        $salePrice          = $discountPct > 0
-            ? round($regularPrice * (1 - $discountPct / 100), 2)
-            : ($request->filled('sale_price') ? (float) $request->input('sale_price') : $regularPrice);
+        $discountPct = (float) $request->input('discount_percentage', 0);
 
         $unitType   = $request->input('unit', 'piece');
         $unitAmount = (float) $request->input('unit_amount', 1);
@@ -400,7 +438,7 @@ class VendorProductController extends Controller
             'max_orders_per_person'=> (int) $request->input('max_orders_per_person', 0),
             'shipping_required'    => $productType === 'physical',
             'virtual'              => $productType === 'digital',
-            'on_sale'              => $discountPct > 0 || ($request->filled('sale_price') && (float) $request->input('sale_price') < $regularPrice),
+            'on_sale'              => collect($variations)->contains(fn ($v) => $v['price'] < $v['regular_price']),
             'featured'             => false,
             'catalog_visibility'   => 'visible',
             'created_at'           => $now,
@@ -418,6 +456,10 @@ class VendorProductController extends Controller
 
         app(\App\Services\ShopPriceRangeService::class)->refreshGlobal();
 
+        $request->attributes->set('stored_product_id', $productId);
+        if ($request->input('save_action') === 'save_preview') {
+            return redirect()->route('vendor.products.preview', $productId);
+        }
         return redirect()->route('vendor.products')
             ->with('success', 'Product "' . $request->input('name') . '" added. Pending admin approval.');
     }
@@ -496,6 +538,9 @@ class VendorProductController extends Controller
 
         $request->validate(['_section' => 'required|in:basic,translations,pricing,variations,attributes,tags,categories,images,var_images,whatsapp,related,coupon']);
         $section = $request->input('_section');
+        if ($section === 'variations' && !$request->exists('discount_percentage')) {
+            $request->merge(['discount_percentage' => $product->discount_percentage]);
+        }
         $this->validateProductInput($request, $id, $section);
         $now     = now();
 
@@ -555,6 +600,7 @@ class VendorProductController extends Controller
                         'updated_at' => $now,
                     ]);
                 }
+                $this->syncProductVariationState($id);
                 break;
 
             case 'variations':
@@ -566,6 +612,7 @@ class VendorProductController extends Controller
                 $this->saveVariationRows($request, $id, $variations, $now, replace: true);
                 DB::table('products_data')->where('id', $id)->update([
                     'has_variations' => $hasVariations,
+                    'discount_percentage' => (string) $request->input('discount_percentage', 0),
                     'stock_quantity' => $totalStock,
                     'stock_status'   => $totalStock > 0 ? 'instock' : 'outofstock',
                     'updated_at'     => $now,
@@ -688,6 +735,7 @@ class VendorProductController extends Controller
         }
 
         if (in_array($section, ['basic', 'pricing', 'variations'], true)) {
+            $this->syncProductVariationState($id);
             app(\App\Services\ShopPriceRangeService::class)->refreshGlobal();
         }
 
@@ -798,11 +846,7 @@ class VendorProductController extends Controller
         $whatsapp           = $this->buildWhatsapp($request);
         $searchText         = $this->buildSearchText($request, $translations, $attributes, $tags);
 
-        $regularPrice       = (float) $request->input('regular_price', 0);
-        $discountPct        = (float) $request->input('discount_percentage', 0);
-        $salePrice          = $discountPct > 0
-            ? round($regularPrice * (1 - $discountPct / 100), 2)
-            : ($request->filled('sale_price') ? (float) $request->input('sale_price') : $regularPrice);
+        $discountPct = (float) $request->input('discount_percentage', 0);
 
         $unitType   = $request->input('unit', 'piece');
         $unitAmount = (float) $request->input('unit_amount', 1);
@@ -837,7 +881,7 @@ class VendorProductController extends Controller
             'max_orders_per_person'=> (int) $request->input('max_orders_per_person', 0),
             'shipping_required'    => $productType === 'physical',
             'virtual'              => $productType === 'digital',
-            'on_sale'              => $discountPct > 0,
+            'on_sale'              => collect($variations)->contains(fn ($v) => $v['price'] < $v['regular_price']),
             'button_mode'          => in_array($request->input('button_mode'), ['both','cart_only','details_only']) ? $request->input('button_mode') : 'both',
             'updated_at'           => $now,
         ]);
@@ -853,7 +897,7 @@ class VendorProductController extends Controller
         app(\App\Services\ShopPriceRangeService::class)->refreshGlobal();
 
         if ($request->input('save_action') === 'save_and_view') {
-            return redirect()->route('product', $id);
+            return redirect()->route('vendor.products.preview', $id);
         }
 
         return redirect()->route('vendor.products.edit', $id)
@@ -1056,8 +1100,48 @@ class VendorProductController extends Controller
                         $stock += (int) ($color['stock'][$size] ?? 0);
                     }
                 }
+                if (!$request->boolean('has_variations')) {
+                    if ($request->filled('sale_price') && (float) $request->input('sale_price') > (float) $request->input('regular_price')) {
+                        $validator->errors()->add('sale_price', 'The sale price cannot exceed the regular price.');
+                    }
+                } else {
+                    foreach ((array) $request->input('colors', []) as $index => $color) {
+                        foreach ($color['sizes'] as $size) {
+                            $regular = (float) $color['price_map'][$size];
+                            foreach (['sale_price_map.'.$size => $color['sale_price_map'][$size] ?? null,
+                                'sale_price' => $color['sale_price'] ?? null] as $field => $sale) {
+                                if ($sale !== null && $sale !== '' && (float) $sale > $regular) {
+                                    $validator->errors()->add('colors.'.$index.'.'.$field,
+                                        'The sale price cannot exceed the regular price for '.$size.'.');
+                                }
+                            }
+                        }
+                    }
+                }
                 if ($optionCount > 500 || $stock > 2147483647) {
                     $validator->errors()->add('colors', 'Use at most 500 variations and a total stock below 2,147,483,648.');
+                }
+            }
+            $variations = ($section === null || $section === 'variations')
+                ? $this->buildVariations($request, $request->boolean('has_variations'))[0]
+                : DB::table('product_variations')->where('product_id', $productId)->get();
+            foreach (app(\App\Services\Catalog\ProductPublicationValidator::class)->variationFailures($variations) as $failure) {
+                $validator->errors()->add('colors', $failure.' Correct the Variations section before saving.');
+            }
+            if ($section === null || in_array($section, ['variations', 'pricing'], true)) {
+                $publishing = $section === null ? $request->input('status') === 'publish'
+                    : DB::table('products_data')->where('id', $productId)->value('status') === 'publish';
+                foreach ($variations as $index => $variation) {
+                    $row = (object) $variation;
+                    $price = $section === 'pricing'
+                        ? round((float) $row->regular_price * (1 - (float) $request->input('discount_percentage', 0) / 100), 2)
+                        : round((float) $row->price, 2);
+                    if (($publishing || (float) $row->regular_price > 0) && $price < 0.01) {
+                        $field = $section === 'pricing' ? 'discount_percentage'
+                            : ($request->boolean('has_variations') ? 'colors' : 'regular_price');
+                        $validator->errors()->add($field,
+                            'The final price for variation '.($index + 1).' must be at least 0.01 EGP. Increase the price or reduce the discount.');
+                    }
                 }
             }
             if ($section === null || $section === 'pricing') {
@@ -1106,7 +1190,7 @@ class VendorProductController extends Controller
             'stock_status' => 'nullable|in:instock,outofstock,onbackorder',
             'variation_status' => 'nullable|in:publish,draft',
             'name'                  => 'required|string|max:255',
-            'save_action'           => 'nullable|in:save,save_and_view',
+            'save_action'           => 'nullable|in:save,save_and_view,save_preview',
             'status'                => 'required|in:publish,draft',
             'short_description'     => 'nullable|string|max:1000',
             'description'           => 'nullable|string|max:65535',
@@ -1212,7 +1296,7 @@ class VendorProductController extends Controller
                 'regular_price'  => $regularPrice,
                 'sale_price'     => $salePrice,
                 'stock_quantity' => $stock,
-                'stock_status'   => $request->input('stock_status', 'instock'),
+                'stock_status'   => $this->normalizedStockStatus($request->input('stock_status', 'instock'), $stock),
                 'status'         => $request->input('variation_status', 'publish'),
             ];
 
@@ -1246,11 +1330,13 @@ class VendorProductController extends Controller
             $priceMap          = (array) ($colorData['price_map'] ?? []);
             $modelNumberMap    = (array) ($colorData['model_number_map'] ?? []);
             $salePriceMapInput = (array) ($colorData['sale_price_map'] ?? []);
-            $sizesRaw          = array_filter(array_map(fn ($size) => $this->sanitizeProductText($size), (array) ($colorData['sizes'] ?? [])));
+            $sizesRaw          = array_filter(array_map(fn ($size) => $this->sanitizeProductText($size),
+                (array) ($colorData['sizes'] ?? [])), fn ($size) => $size !== '');
             // Fall back to price_map keys if no sizes were submitted.
             $sizes             = count($sizesRaw) > 0
                 ? array_values($sizesRaw)
-                : array_values(array_filter(array_map(fn ($size) => $this->sanitizeProductText($size), array_keys($priceMap))));
+                : array_values(array_filter(array_map(fn ($size) => $this->sanitizeProductText($size),
+                    array_keys($priceMap)), fn ($size) => $size !== ''));
             $stockMap          = (array) ($colorData['stock'] ?? []);
             $fallbackRegular   = (float) ($colorData['regular_price'] ?? 0);
             $colorSaleOverride = isset($colorData['sale_price']) && $colorData['sale_price'] !== '' && (float)$colorData['sale_price'] > 0
@@ -1258,7 +1344,7 @@ class VendorProductController extends Controller
                 : null;
 
             foreach ($sizes as $size) {
-                if (! $size) continue;
+                if ($size === '') continue;
 
                 $regularPriceForSize = isset($priceMap[$size]) && $priceMap[$size] !== ''
                     ? (float) $priceMap[$size]
@@ -1303,13 +1389,31 @@ class VendorProductController extends Controller
                     'regular_price'  => $regularPriceForSize,
                     'sale_price'     => $salePriceForSize,
                     'stock_quantity' => $stockForSize,
-                    'stock_status'   => $stockStatusMap[$size] ?? 'instock',
+                    'stock_status'   => $this->normalizedStockStatus($stockStatusMap[$size] ?? 'instock', $stockForSize),
                     'status'         => $statusMap[$size] ?? 'publish',
                 ];
             }
         }
 
         return [$rows, $totalStock];
+    }
+
+    private function normalizedStockStatus(string $status, int $stock): string
+    {
+        return $status === 'instock' && $stock === 0 ? 'outofstock' : $status;
+    }
+
+    private function syncProductVariationState(int $productId): void
+    {
+        $rows = DB::table('product_variations')->where('product_id', $productId)->get();
+        $inStock = $rows->contains(fn ($v) => $v->status === 'publish'
+            && $v->stock_status === 'instock' && (int) $v->stock_quantity > 0);
+        $backorder = $rows->contains(fn ($v) => $v->status === 'publish' && $v->stock_status === 'onbackorder');
+        DB::table('products_data')->where('id', $productId)->update([
+            'stock_quantity' => $rows->sum('stock_quantity'),
+            'stock_status' => $inStock ? 'instock' : ($backorder ? 'onbackorder' : 'outofstock'),
+            'on_sale' => $rows->contains(fn ($v) => (float) $v->price < (float) $v->regular_price),
+        ]);
     }
 
     private function buildTranslations(Request $request): array
@@ -1569,6 +1673,7 @@ class VendorProductController extends Controller
             }
             if ($replace) DB::table('product_variations')->where('product_id', $productId)->whereNotIn('id', $kept)->delete();
         });
+        $this->syncProductVariationState($productId);
     }
 
     private function variationImageKey(?string $attributes): string

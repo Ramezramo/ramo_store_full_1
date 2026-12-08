@@ -157,6 +157,8 @@
     </div>
   </div>
   <div class="ph-actions">
+    <a href="{{ route('admin.products.preview', $product->id) }}" target="_blank" rel="noopener"
+       class="dc-edit-btn" style="min-height:36px;padding:7px 14px;text-decoration:none;font-size:13px">Preview in store ↗</a>
     @if($product->acceptance_status !== 'approved')
       <form method="POST" action="{{ route('admin.products.approve', $product->id) }}">
         @csrf @method('PATCH')

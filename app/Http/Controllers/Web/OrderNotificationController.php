@@ -34,15 +34,31 @@ class OrderNotificationController extends Controller
 
     public function markAllRead(Request $request)
     {
-        DB::transaction(function () use ($request) {
+        $visibleOnly = $request->boolean('visible_only');
+        $seen = $visibleOnly ? $request->validate([
+            'order_notification_ids' => ['present', 'array', 'max:20'],
+            'order_notification_ids.*' => ['integer', 'min:1'],
+            'vendor_notification_ids' => ['present', 'array', 'max:20'],
+            'vendor_notification_ids.*' => ['integer', 'min:1'],
+        ]) : [];
+
+        DB::transaction(function () use ($request, $visibleOnly, $seen) {
+            $orders = $this->inbox($request)->whereNull('read_at');
+            $vendor = $this->vendorInbox($request)->whereNull('read_at');
+            if ($visibleOnly) {
+                $orders->whereIn('id', $seen['order_notification_ids']);
+                $vendor->whereIn('id', $seen['vendor_notification_ids']);
+            }
             $readAt = now();
-            $this->inbox($request)->whereNull('read_at')->update(['read_at' => $readAt]);
-            $this->vendorInbox($request)->whereNull('read_at')->update(['read_at' => $readAt]);
+            $orders->update(['read_at' => $readAt]);
+            $vendor->update(['read_at' => $readAt]);
         });
 
         Cache::forget($this->unreadCacheKey($request));
 
-        return $request->expectsJson() ? $this->unread($request) : redirect()->route('account.notifications');
+        return $request->expectsJson()
+            ? response()->json(['unread' => $this->unreadCount($request)])->header('Cache-Control', 'private, no-store')
+            : redirect()->route('account.notifications');
     }
 
     public function openVendor(Request $request, int $notification)

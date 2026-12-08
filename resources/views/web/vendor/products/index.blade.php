@@ -266,7 +266,7 @@ tr.row-selected > td{background:#fff8f5}
     {{-- Value input (hidden for remove_discount) --}}
     <div class="bulk-val-wrap" id="bulk-val-wrap" style="display:none">
       <input type="number" class="bulk-val" id="bulk-value"
-             min="0.01" step="0.01" placeholder="0"
+             min="0" step="0.01" placeholder="0"
              oninput="updateApplyBtn()">
       <span class="bulk-val-unit">%</span>
     </div>
@@ -277,6 +277,7 @@ tr.row-selected > td{background:#fff8f5}
   </div>
 
   {{-- Feedback message --}}
+  <span class="bulk-label" id="bulk-price-hint"></span>
   <div class="bulk-feedback" id="bulk-feedback"></div>
 
   <div class="bulk-spacer"></div>
@@ -362,6 +363,9 @@ function onActionChange() {
   if (action === 'increase_price')  { valInput.max = '100'; valInput.placeholder = '0 – 100'; }
   if (action === 'decrease_price')  { valInput.max = '50';  valInput.placeholder = '0 – 50'; }
 
+  document.getElementById('bulk-price-hint').textContent =
+    ['increase_price', 'decrease_price'].includes(action)
+      ? '0% leaves prices unchanged. Manual discounts keep their percentage.' : '';
   hideFeedback();
   updateApplyBtn();
 }
@@ -371,7 +375,7 @@ function updateApplyBtn() {
   const value    = parseFloat(document.getElementById('bulk-value').value);
   const needsVal = ['set_discount', 'increase_price', 'decrease_price'].includes(action);
   const apply    = document.getElementById('bulk-apply');
-  apply.disabled = !action || selectedIds.size === 0 || (needsVal && (isNaN(value) || value <= 0));
+  apply.disabled = !action || selectedIds.size === 0 || (needsVal && (isNaN(value) || value < 0 || value > Number(document.getElementById('bulk-value').max)));
 }
 
 function hideFeedback() {
@@ -435,7 +439,8 @@ async function applyBulk() {
     }
 
     // ── Show success ──────────────────────────────────────────
-    feedback.textContent = `✓ ${data.updated} product${data.updated !== 1 ? 's' : ''} updated`;
+    feedback.textContent = data.updated === 0 ? 'No prices changed.'
+      : `✓ ${data.updated} product${data.updated !== 1 ? 's' : ''} updated`;
     feedback.className   = 'bulk-feedback ok';
     feedback.style.display = '';
 

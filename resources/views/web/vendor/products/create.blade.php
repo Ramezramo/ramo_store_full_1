@@ -3,6 +3,7 @@
 @section('page-title', isset($product) ? 'Edit Product' : 'Add Product')
 
 @push('styles')
+@include('web.vendor.partials.product-pricing')
 @unless(isset($product))
 <link rel="stylesheet" href="{{ asset('css/vendor-product-wizard.css') }}?v={{ filemtime(public_path('css/vendor-product-wizard.css')) }}">
 @endunless
@@ -50,29 +51,6 @@ textarea.vs-input{resize:vertical;min-height:100px}
 .var-toggle-row .vt-label{font-size:13px;font-weight:600;color:var(--dark)}
 .var-toggle-row .vt-sub{font-size:12px;color:var(--mid)}
 
-.color-row{border:1px solid var(--light);border-radius:10px;padding:16px;margin-bottom:12px;background:#fafaf8;transition:.15s}
-.color-row.is-main{border-color:var(--orange);background:#fff8f5}
-.color-row-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px}
-.color-row-badge{font-size:11px;font-weight:700;color:var(--orange);background:#fff0e6;border:1px solid #f5c9a8;border-radius:20px;padding:2px 10px}
-.color-row-remove{background:none;border:1px solid #fee2e2;border-radius:6px;color:#dc2626;font-size:12px;font-weight:600;padding:4px 10px;cursor:pointer;transition:.12s}
-.color-row-remove:hover{background:#fee2e2}
-.variation-type-select{min-width:150px}
-.color-code-wrap{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.color-code-input{width:48px;height:36px;padding:2px;border:1px solid var(--light);border-radius:7px;background:#fff;cursor:pointer}
-.color-code-hint{font-size:11px;color:var(--mid)}
-
-.size-tags-wrap{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;background:#f3f4f6;border-radius:8px;min-height:38px}
-.size-tag{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid var(--light);border-radius:16px;padding:3px 10px;font-size:12px;font-weight:600}
-.size-tag-remove{background:none;border:none;cursor:pointer;color:var(--mid);font-size:13px;padding:0;line-height:1}
-.size-tag-remove:hover{color:var(--red)}
-.size-add-input{border:none;background:transparent;font-size:12px;outline:none;min-width:60px;flex:1}
-
-.price-map-table{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px}
-.price-map-table th{background:#f3f4f6;padding:6px 10px;text-align:left;font-weight:600;color:var(--mid);border:1px solid var(--light)}
-.price-map-table td{padding:5px 8px;border:1px solid var(--light)}
-.price-map-table input{width:100%;border:none;background:transparent;font-size:12px;outline:none;padding:2px 4px}
-.price-map-table input:focus{background:#fff8f5;border-radius:4px}
-
 .add-color-btn{display:inline-flex;align-items:center;gap:6px;background:none;border:1px dashed var(--orange);border-radius:8px;color:var(--orange);font-size:13px;font-weight:600;padding:8px 16px;cursor:pointer;transition:.12s;margin-top:4px}
 .add-color-btn:hover{background:#fff8f5}
 
@@ -119,10 +97,17 @@ textarea.vs-input{resize:vertical;min-height:100px}
 /* ── Color-row variation error ───────────────────────────── */
 .color-row.has-error{border-color:var(--red)!important;background:#fff8f8}
 .color-row.has-error .color-row-header{border-color:var(--red)}
+@media(max-width:600px){
+  .is-guided .product-save-dock:has([data-wizard-preview]:not([hidden])){display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.5fr);gap:7px}
+  .is-guided .product-save-dock:has([data-wizard-preview]:not([hidden])) .vs-btn{min-width:0;width:100%;padding-inline:8px;white-space:normal}
+  .is-guided .product-save-dock:has([data-wizard-preview]:not([hidden])) #product-submit-btn{grid-column:1/-1}
+}
 </style>
 @if(isset($product))
 <link rel="stylesheet" href="{{ asset('css/vendor-product-mobile.css') }}?v={{ filemtime(public_path('css/vendor-product-mobile.css')) }}">
 @endif
+<link rel="stylesheet" href="{{ asset('css/vendor-variations.css') }}?v=1">
+<script src="{{ asset('js/vendor-variations.js') }}?v=1" defer></script>
 @endpush
 
 @section('content')
@@ -136,7 +121,7 @@ textarea.vs-input{resize:vertical;min-height:100px}
   $relatedProds  = $relatedProds ?? collect();
   $variation     = $variation ?? null;
   $dbVariations  = $dbVariations ?? collect();
-  $hasVariations = (bool) old('has_variations', $hasVariations ?? false);
+  $hasVariations = session()->hasOldInput() ? (bool) old('has_variations', false) : ($hasVariations ?? false);
   $mediaUrl      = fn ($path) => \App\Constants\AppConstants::imageUrl($path) ?? asset('images/product-placeholder.svg');
   $translations  = $translations ?? [];
   $tags          = $tags ?? [];
@@ -158,13 +143,13 @@ textarea.vs-input{resize:vertical;min-height:100px}
   <a href="{{ route('vendor.products') }}" class="product-back-link" style="color:var(--mid);font-size:13px">← Back to Products</a>
   @if($isEdit)
   <h1 class="product-edit-title">{{ $product->name }}</h1>
-  <a href="{{ route('product', $product->id) }}" target="_blank" rel="noopener noreferrer"
+  <a href="{{ route('vendor.products.preview', $product->id) }}" target="_blank" rel="noopener noreferrer"
      onclick="event.preventDefault(); window.open(this.href, '_blank', 'noopener,noreferrer');"
-     aria-label="View {{ $product->name }} on the main website"
+     aria-label="View {{ $product->name }} in the storefront preview"
      class="product-website-link"
      style="margin-inline-start:auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 14px;border:1px solid var(--light);border-radius:8px;background:#fff;color:var(--dark);font-size:13px;font-weight:700;white-space:nowrap">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M21 14v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h6"/></svg>
-    View on website
+    Preview saved product
   </a>
   @endif
   @if(!empty($isDebug) && !$isEdit)
@@ -177,6 +162,18 @@ textarea.vs-input{resize:vertical;min-height:100px}
   </button>
   @endif
 </div>
+
+@if($isEdit)
+  @php $optionFailures = app(\App\Services\Catalog\ProductPublicationValidator::class)->variationFailures($dbVariations); @endphp
+  @if($optionFailures && !$errors->any())
+    <div class="vs-alert vs-alert-error" id="error-summary" role="alert">
+      <div><strong>Correct the product options before saving.</strong>
+        <ul>@foreach($optionFailures as $failure)<li>{{ $failure }}</li>@endforeach</ul>
+        <a href="#section-pricing">Review variations</a>
+      </div>
+    </div>
+  @endif
+@endif
 
 @if($errors->any())
 @php
@@ -281,6 +278,9 @@ textarea.vs-input{resize:vertical;min-height:100px}
         data-wizard-error-field="{{ $errors->keys()[0] ?? '' }}" data-wizard-error-message="{{ $errors->first() }}"
       @endunless>
   @csrf
+  @unless($isEdit)
+  <input type="hidden" name="submission_key" value="{{ old('submission_key', (string) \Illuminate\Support\Str::uuid()) }}">
+  @endunless
   @unless($isEdit)
   <header class="product-wizard-header" data-wizard-header hidden>
     <p class="product-step-count" data-wizard-count></p>
@@ -474,7 +474,7 @@ textarea.vs-input{resize:vertical;min-height:100px}
   {{-- Discount --}}
   <div class="vs-form-grid" style="margin-bottom:4px">
     <div class="vs-form-group">
-      <label class="vs-label">Discount Percentage <span style="color:var(--mid);font-weight:400;text-transform:none">0 = no discount, max 80</span></label>
+      <label class="vs-label">Discount Percentage <span style="color:var(--mid);font-weight:400;text-transform:none">0 = no discount, max 80.99</span></label>
       <input type="number" name="discount_percentage" step="0.01" min="0" max="80.99"
              value="{{ old('discount_percentage', $product->discount_percentage ?? 0) }}"
              class="vs-input {{ $errors->has('discount_percentage') ? 'err' : '' }}"
@@ -512,8 +512,8 @@ textarea.vs-input{resize:vertical;min-height:100px}
            {{ old('has_variations', $hasVariations) ? 'checked' : '' }}
            onchange="toggleVariations(this.checked)">
     <div>
-      <div class="vt-label">This product has multiple variations (Color + Sizes)</div>
-      <div class="vt-sub">Define colors, sizes, per-size pricing and stock levels</div>
+      <div class="vt-label">Customers can choose between different versions</div>
+      <div class="vt-sub">Turn this on for choices like color, size or storage. Leave it off for a single price and stock count.</div>
     </div>
   </label>
 
@@ -549,17 +549,7 @@ textarea.vs-input{resize:vertical;min-height:100px}
 
   {{-- ── VARIABLE PRODUCT (Color + Sizes) ───────────────────────────── --}}
   <div id="var-panel" style="display:none">
-    <div class="var-section-sep">Color Variations</div>
-    <p style="font-size:12px;color:var(--mid);margin-bottom:14px">
-      Each color can have multiple sizes with individual pricing and stock. The first color is the default displayed variation.
-    </p>
-
-    <div id="color-rows"></div>
-
-    <button type="button" class="add-color-btn" onclick="addColorRow()">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      Add Color
-    </button>
+    @include('web.vendor.partials.variation-editor', ['inline' => false])
   </div>
 </div>
 
@@ -775,7 +765,7 @@ textarea.vs-input{resize:vertical;min-height:100px}
     <div><div><dt>Categories</dt><dd data-review-categories></dd></div><button type="button" data-review-edit="categories" aria-label="Edit categories">Edit</button></div>
   </dl>
   <div data-review-status></div>
-  <p class="product-review-note">Drafts stay hidden. Listings must be approved before shoppers can see them.</p>
+  <p class="product-review-note">Save a draft to preview the real storefront page. You can return to edit it before submitting for approval.</p>
 </section>
 @endunless
 
@@ -788,8 +778,10 @@ textarea.vs-input{resize:vertical;min-height:100px}
   @endunless
   @if($isEdit)
   <button type="submit" name="save_action" value="save_and_view" formtarget="_blank" class="vs-btn vs-btn-ghost">
-    Save &amp; View Website
+    Save &amp; Preview
   </button>
+  @else
+  <button type="submit" name="save_action" value="save_preview" class="vs-btn vs-btn-ghost" data-wizard-preview hidden>Save draft &amp; preview</button>
   @endif
   <button type="submit" name="save_action" value="save" id="product-submit-btn" class="vs-btn vs-btn-primary">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
@@ -803,110 +795,11 @@ textarea.vs-input{resize:vertical;min-height:100px}
 @php
   $editProductId = isset($product) ? (int)$product->id : 0;
 
-  // Build variation rows for edit mode. A row is explicitly either a real
-  // color (with a hex code) or a generic attribute value such as "6 GB RAM".
-  $editColorRows = [];
-  if ($hasVariations && $dbVariations->count()) {
-      foreach ($dbVariations as $dv) {
-          $attrs = is_array($dv->attributes ?? null) ? $dv->attributes : [];
-          $isColor = isset($attrs['Color']) && trim((string)$attrs['Color']) !== '';
-
-          if ($isColor) {
-              $rowType      = 'color';
-              $attributeName = 'Color';
-              $optionName   = (string)$attrs['Color'];
-              $colorCode    = isset($attrs['_color_code']) ? (string)$attrs['_color_code'] : '';
-          } else {
-              $attributePairs = array_filter(
-                  $attrs,
-                  fn($key) => !in_array(strtolower((string)$key), ['size', '_color_code'], true),
-                  ARRAY_FILTER_USE_KEY
-              );
-              $attributeName = $attributePairs ? (string)array_key_first($attributePairs) : 'Option';
-              $optionName    = $attributePairs ? (string)reset($attributePairs) : 'Default';
-              $rowType       = 'attribute';
-              $colorCode     = '';
-          }
-
-          // Preserve legacy free-form attributes by displaying their remaining
-          // values as the secondary option label when no explicit Size exists.
-          if (isset($attrs['Size']) && trim((string)$attrs['Size']) !== '') {
-              $size = (string)$attrs['Size'];
-          } else {
-              $remaining = array_filter(
-                  $attrs,
-                  fn($key) => strtolower((string)$key) !== 'color' && strtolower((string)$key) !== '_color_code' && strtolower((string)$key) !== strtolower($attributeName),
-                  ARRAY_FILTER_USE_KEY
-              );
-              $size = $remaining ? implode(' / ', array_values($remaining)) : 'Default';
-          }
-
-          $rowKey = $rowType . '|' . $attributeName . '|' . $optionName;
-          if (!isset($editColorRows[$rowKey])) {
-              $editColorRows[$rowKey] = [
-                  'type'             => $rowType,
-                  'attribute_name'   => $attributeName,
-                  'name'             => $optionName,
-                  'color_code'       => $colorCode,
-                  'sizes'            => [],
-                  'price_map'        => [],
-                  'sale_price_map'   => [],
-                  'stock'            => [],
-                  'stock_status_map' => [],
-                  'status_map'       => [],
-                  'sale_price'       => '',
-                  'images'           => [],
-                  'existing_variations' => [],
-              ];
-          }
-
-          foreach ((array) ($dv->images ?? []) as $imagePath) {
-              if ($imagePath && !in_array($imagePath, $editColorRows[$rowKey]['images'], true)) {
-                  $editColorRows[$rowKey]['images'][] = $imagePath;
-              }
-          }
-
-          $editColorRows[$rowKey]['sizes'][]                 = $size;
-          $editColorRows[$rowKey]['existing_variations'][$size] = $dv->id;
-          $editColorRows[$rowKey]['price_map'][$size]        = $dv->regular_price ?? 0;
-          $editColorRows[$rowKey]['stock'][$size]             = $dv->stock_quantity ?? 0;
-          $editColorRows[$rowKey]['stock_status_map'][$size]  = $dv->stock_status ?? 'instock';
-          $editColorRows[$rowKey]['status_map'][$size]        = $dv->status ?? 'publish';
-          $dvSale = (float)($dv->sale_price ?? 0);
-          $dvReg  = (float)($dv->regular_price ?? 0);
-          if ($dvSale > 0 && $dvReg > 0 && $dvSale < $dvReg) {
-              $editColorRows[$rowKey]['sale_price_map'][$size] = $dvSale;
-          }
-      }
-  }
-  $editColorRows = array_values($editColorRows);
-  if (is_array(old('colors'))) {
-    $editColorRows = [];
-    foreach (array_filter(old('colors'), 'is_array') as $index => $row) {
-      $row['images'] = $row['existing_images'] ?? [];
-      $row['image_urls'] = old('variation_image_urls')[$index] ?? '';
-      $editColorRows[] = $row;
-    }
-  }
-  $editProductData = ['colors' => $editColorRows, 'translations' => $translations];
 @endphp
-
-{{-- Safe JSON transport: JSON_HEX_* prevents script-tag breakouts; the payload is read via textContent + JSON.parse below. --}}
-<script type="application/json" id="vendor-edit-product-data">@json($editProductData)</script>
+<script type="application/json" id="vendor-edit-product-data">@json($translations)</script>
 <script>
-const EDIT_HAS_VARIATIONS = {{ $hasVariations ? 'true' : 'false' }};
-const EDIT_PRODUCT_DATA   = JSON.parse(document.getElementById('vendor-edit-product-data').textContent);
-const EDIT_COLOR_ROWS     = EDIT_PRODUCT_DATA.colors;
-const EDIT_PRODUCT_ID     = {{ $editProductId }};
-const PRODUCT_IMAGE_BASE  = @json(\App\Constants\AppConstants::imageBase());
-const EXISTING_TRANSLATIONS = EDIT_PRODUCT_DATA.translations;
-
-function variationImageUrl(path) {
-  const raw = String(path || '').trim();
-  if (/^https?:\/\//i.test(raw)) return raw;
-  const clean = raw.replace(/\\/g, '/').replace(/^\/?storage\//, '').replace(/^\/+/, '');
-  return PRODUCT_IMAGE_BASE + clean;
-}
+const EDIT_PRODUCT_ID = {{ $editProductId }};
+const EXISTING_TRANSLATIONS = JSON.parse(document.getElementById('vendor-edit-product-data').textContent);
 
 // ─── Discount hint + live effective price recalc ──────────────────
 function updateDiscountHint(val) {
@@ -915,46 +808,14 @@ function updateDiscountHint(val) {
   if (pct > 0) {
     hint.textContent = `${pct}% off — overrides any per-size or per-color sale prices`;
   } else {
-    hint.textContent = 'No global discount — you can set per-size sale prices in the table below';
+    hint.textContent = 'With no percentage discount, any sale price you enter applies.';
   }
   recalcAllEffectives();
   updateSimpleEffectivePrice();
 }
 
 function recalcAllEffectives() {
-  Object.keys(colorSizes).forEach(idx => {
-    (colorSizes[idx] || []).forEach(({ size }) => recalcEffective(Number(idx), size));
-  });
-}
-
-function recalcEffective(idx, size) {
-  const container = document.getElementById(`size-pricing-${idx}`);
-  if (!container) return;
-  const effCell = container.querySelector(`.eff-price-cell[data-size-key="${CSS.escape(size)}"]`);
-  const regInput  = container.querySelector(`input[data-role="regular"][data-size="${CSS.escape(size)}"]`);
-  const saleInput = container.querySelector(`input[data-role="sale"][data-size="${CSS.escape(size)}"]`);
-  if (!effCell || !regInput) return;
-
-  const reg     = parseFloat(regInput.value) || 0;
-  const sale    = parseFloat(saleInput?.value || '') || 0;
-  const discPct = parseFloat(document.querySelector('[name="discount_percentage"]')?.value || '0') || 0;
-
-  if (reg <= 0) { effCell.textContent = '—'; effCell.style.color = 'var(--mid)'; return; }
-
-  let eff;
-  if (discPct > 0) {
-    eff = reg * (1 - discPct / 100);
-  } else if (sale > 0 && sale < reg) {
-    eff = sale;
-  } else {
-    eff = reg;
-  }
-
-  const isSale = eff < reg;
-  effCell.style.color = isSale ? 'var(--red)' : 'var(--dark)';
-  effCell.innerHTML   = isSale
-    ? `<strong>${eff.toFixed(2)}</strong> <span style="text-decoration:line-through;color:var(--mid);font-size:10px">${reg.toFixed(2)}</span>`
-    : `<strong>${eff.toFixed(2)}</strong>`;
+  window.variationEditor?.refresh();
 }
 
 function updateSimpleEffectivePrice() {
@@ -966,14 +827,11 @@ function updateSimpleEffectivePrice() {
   const sale    = parseFloat(saleEl?.value || '') || 0;
   const discPct = parseFloat(document.querySelector('[name="discount_percentage"]')?.value || '0') || 0;
   if (reg <= 0) { preview.style.display = 'none'; return; }
-  let eff;
-  if (discPct > 0) {
-    eff = reg * (1 - discPct / 100);
-  } else if (sale > 0 && sale < reg) {
-    eff = sale;
-  } else {
-    eff = reg;
-  }
+  const error = vendorPriceError(reg, sale, discPct);
+  preview.style.display = '';
+  if (error) { preview.textContent = error; preview.style.color = 'var(--red)'; return; }
+  preview.style.color = '';
+  const eff = vendorEffectivePrice(reg, sale, discPct);
   const isSale = eff < reg;
   preview.style.display = '';
   preview.innerHTML = isSale
@@ -1436,303 +1294,8 @@ function removeRelated(id) {
   if (tag) tag.remove();
 }
 
-// ─── Variations: Color + Size ─────────────────────────────────────
-let colorSeq = 0;
-
 function toggleVariations(on) {
-  document.getElementById('simple-panel').style.display = on ? 'none' : '';
-  document.getElementById('var-panel').style.display    = on ? ''     : 'none';
-  document.getElementById('simple-regular-price').required = !on;
-  document.getElementById('simple-stock').required         = !on;
-
-  if (on && document.getElementById('color-rows').children.length === 0) {
-    addColorRow();
-  }
-}
-
-function addColorRow(colorData) {
-  colorData = colorData || {};
-  const idx     = colorSeq++;
-  const isFirst = document.getElementById('color-rows').children.length === 0;
-  const sizes        = Array.isArray(colorData.sizes) ? colorData.sizes.filter(size => typeof size === 'string') : [];
-  const priceMap        = colorData.price_map || {};
-  const modelNumberMap  = colorData.model_number_map || {};
-  colorModelNumberMaps[idx] = modelNumberMap;
-  const salePriceMap    = colorData.sale_price_map || {};
-  const stockMap        = colorData.stock || {};
-  const stockStatusMap  = colorData.stock_status_map || {};
-  const statusMap       = colorData.status_map || {};
-  const variationType   = colorData.type === 'attribute' ? 'attribute' : 'color';
-  const attributeName   = colorData.attribute_name || '';
-  const colorName       = colorData.name || '';
-  const colorCode       = /^#[0-9a-f]{6}$/i.test(String(colorData.color_code || '')) ? String(colorData.color_code) : '#999999';
-  const salePriceVal    = colorData.sale_price || '';
-  const existingImages  = Array.isArray(colorData.images) ? colorData.images : [];
-  const savedVariations = colorData.existing_variations || {};
-  const imageLinks      = typeof colorData.image_urls === 'string' ? colorData.image_urls : '';
-
-  const row = document.createElement('div');
-  row.className = 'color-row' + (isFirst ? ' is-main' : '');
-  row.id = `color-row-${idx}`;
-  row.dataset.colorIdx = idx;
-
-  row.innerHTML = `
-    <input type="hidden" name="colors[${idx}][retain_existing_images]" value="1">
-    ${Object.entries(savedVariations).map(([size, id]) => `<input type="hidden" name="colors[${idx}][existing_variations][${escHtml(size)}]" value="${escHtml(id)}">`).join('')}
-    <div class="color-row-header">
-      <span class="color-row-badge">${isFirst ? '★ Main Variation' : 'Variation #' + (document.getElementById('color-rows').children.length + 1)}</span>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <select name="colors[${idx}][type]" class="vs-input variation-type-select" onchange="toggleVariationRowType(${idx}, this.value)">
-          <option value="color" ${variationType === 'color' ? 'selected' : ''}>Color variation</option>
-          <option value="attribute" ${variationType === 'attribute' ? 'selected' : ''}>Other attribute</option>
-        </select>
-        ${isFirst ? '' : `<button type="button" class="color-row-remove" onclick="removeColorRow(${idx})">× Remove</button>`}
-      </div>
-    </div>
-
-    <div class="vs-form-grid" style="margin-bottom:12px">
-      <div class="vs-form-group">
-        <label class="vs-label" id="variation-name-label-${idx}">${variationType === 'color' ? 'Color name (optional)' : 'Attribute value'} ${variationType === 'attribute' ? '<span style="color:var(--red)">*</span>' : ''}</label>
-        <input type="text" name="colors[${idx}][name]" class="vs-input" placeholder="${variationType === 'color' ? 'e.g. Red, Navy Blue' : 'e.g. 6 GB RAM'}"
-               value="${escHtml(colorName)}" ${variationType === 'attribute' ? 'required' : ''}
-               onblur="refreshSizePricingTable(${idx})">
-        <div class="color-code-hint" id="variation-name-hint-${idx}">${variationType === 'color' ? 'Leave blank to use the color swatch without a name.' : 'This is a normal attribute value, not a color.'}</div>
-      </div>
-      <div class="vs-form-group" id="color-code-group-${idx}" style="${variationType === 'color' ? '' : 'display:none'}">
-        <label class="vs-label">Color code <span style="color:var(--red)">*</span></label>
-        <div class="color-code-wrap">
-          <input type="color" name="colors[${idx}][color_code]" id="color-code-${idx}" class="color-code-input" value="${colorCode}" ${variationType === 'color' ? 'required' : 'disabled'} aria-label="Pick the color swatch">
-          <span class="color-code-hint">Pick the color swatch shown to customers.</span>
-        </div>
-      </div>
-      <div class="vs-form-group" id="attribute-name-group-${idx}" style="${variationType === 'attribute' ? '' : 'display:none'}">
-        <label class="vs-label">Attribute name <span style="color:var(--red)">*</span></label>
-        <input type="text" name="colors[${idx}][attribute_name]" id="attribute-name-${idx}" class="vs-input" placeholder="e.g. RAM, Storage, Material"
-               value="${escHtml(attributeName)}" ${variationType === 'attribute' ? 'required' : 'disabled'} maxlength="50">
-        <div class="color-code-hint">Example: RAM + 6 GB. It will not be rendered as a color swatch.</div>
-      </div>
-    </div>
-
-    <div class="vs-form-grid" style="margin-bottom:12px">
-      <div class="vs-form-group">
-        <label class="vs-label">Sale Price Override (EGP) <span style="color:var(--mid);font-weight:400;text-transform:none">optional — overrides % discount for this color</span></label>
-        <input type="number" name="colors[${idx}][sale_price]" step="0.01" min="0"
-               class="vs-input" placeholder="Leave blank — use % discount instead" value="${escHtml(String(salePriceVal))}">
-      </div>
-    </div>
-
-    <div class="vs-form-group">
-      <label class="vs-label">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-        Variation images
-        <span style="color:var(--mid);font-weight:400;text-transform:none">— new images apply to all sizes in this option</span>
-      </label>
-      <label for="color-img-${idx}" class="img-drop" id="color-img-drop-${idx}" style="min-height:80px;padding:14px">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        <span id="color-img-label-${idx}">Upload variation images · JPG / PNG / WebP</span>
-      </label>
-      <input type="file" id="color-img-${idx}" name="variation_images[${idx}][]"
-             accept="image/jpeg,image/png,image/webp" multiple style="display:none"
-             onchange="previewColorImages(this, ${idx})">
-      <div class="img-preview-row" id="existing-color-img-previews-${idx}" style="margin-top:8px">
-        ${existingImages.map(path => `
-          <div class="existing-variation-image" style="position:relative;width:96px;height:96px;border:1px solid #d1d5db;border-radius:10px;overflow:hidden;background:#f8fafc">
-            <img src="${escHtml(variationImageUrl(path))}" alt="Existing variation image" style="width:100%;height:100%;object-fit:cover">
-            <input type="hidden" name="colors[${idx}][existing_images][]" value="${escHtml(path)}">
-            <button type="button" aria-label="Remove existing variation image" onclick="this.closest('.existing-variation-image').remove()" style="position:absolute;top:4px;right:4px;width:24px;height:24px;border:0;border-radius:50%;background:#111;color:white;font-weight:700;cursor:pointer">×</button>
-          </div>`).join('')}
-      </div>
-      <div class="img-preview-row" id="color-img-previews-${idx}" style="margin-top:8px"></div>
-      <details style="margin-top:10px" ${imageLinks ? 'open' : ''}>
-        <summary style="cursor:pointer;font-weight:600">Use image links</summary>
-        <label class="vs-label" for="variation-image-urls-${idx}" style="display:block;margin:8px 0 4px">Variation image URLs</label>
-        <textarea class="vs-input" id="variation-image-urls-${idx}" name="variation_image_urls[${idx}]" rows="2" maxlength="65535"
-                  placeholder="One HTTPS image link per line">${escHtml(imageLinks)}</textarea>
-      </details>
-    </div>
-
-    <div class="vs-form-group">
-      <label class="vs-label">Sizes <span style="color:var(--red)">*</span> <span style="color:var(--mid);font-weight:400;text-transform:none">— press Enter or comma to add</span></label>
-      <div class="size-tags-wrap" id="size-tags-${idx}" onclick="document.getElementById('size-input-${idx}').focus()">
-        <input type="text" id="size-input-${idx}" class="size-add-input" placeholder="Add size…"
-               onkeydown="handleSizeInput(event, ${idx})">
-      </div>
-      <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">
-        ${['XS','S','M','L','XL','XXL','XXXL'].map(s => `<button type="button" class="preset-btn" onclick="addSize(${idx}, '${s}')" style="font-size:11px;padding:2px 8px;border:1px solid var(--light);border-radius:12px;background:#f3f4f6;cursor:pointer">${s}</button>`).join('')}
-        ${['36','37','38','39','40','41','42','43','44','45'].map(s => `<button type="button" class="preset-btn" onclick="addSize(${idx}, '${s}')" style="font-size:11px;padding:2px 8px;border:1px solid var(--light);border-radius:12px;background:#f3f4f6;cursor:pointer">${s}</button>`).join('')}
-        ${['OS','Free Size','One Size'].map(s => `<button type="button" class="preset-btn" onclick="addSize(${idx}, '${s}')" style="font-size:11px;padding:2px 8px;border:1px solid var(--light);border-radius:12px;background:#f3f4f6;cursor:pointer">${s}</button>`).join('')}
-      </div>
-    </div>
-
-    <div id="size-pricing-${idx}" style="margin-top:8px"></div>`;
-
-  document.getElementById('color-rows').appendChild(row);
-
-  // Restore sizes from edit data (including per-size sale prices)
-  sizes.forEach(s => addSize(idx, s, priceMap[s] || '', salePriceMap[s] || '', stockMap[s] || 0, stockStatusMap[s] || 'instock', statusMap[s] || 'publish'));
-}
-
-function toggleVariationRowType(idx, type) {
-  const row = document.getElementById(`color-row-${idx}`);
-  if (!row) return;
-  const isColor = type === 'color';
-  const nameLabel = document.getElementById(`variation-name-label-${idx}`);
-  const nameInput = row.querySelector(`input[name="colors[${idx}][name]"]`);
-  const nameHint = document.getElementById(`variation-name-hint-${idx}`);
-  const colorGroup = document.getElementById(`color-code-group-${idx}`);
-  const colorInput = document.getElementById(`color-code-${idx}`);
-  const attrGroup = document.getElementById(`attribute-name-group-${idx}`);
-  const attrInput = document.getElementById(`attribute-name-${idx}`);
-
-  if (nameLabel) nameLabel.innerHTML = isColor ? 'Color name (optional)' : 'Attribute value <span style="color:var(--red)">*</span>';
-  if (nameInput) nameInput.placeholder = isColor ? 'e.g. Red, Navy Blue' : 'e.g. 6 GB RAM';
-  if (nameInput) nameInput.required = !isColor;
-  if (nameHint) nameHint.textContent = isColor ? 'Leave blank to use the color swatch without a name.' : 'This is a normal attribute value, not a color.';
-  if (colorGroup) colorGroup.style.display = isColor ? '' : 'none';
-  if (colorInput) {
-    colorInput.disabled = !isColor;
-    colorInput.required = isColor;
-  }
-  if (attrGroup) attrGroup.style.display = isColor ? 'none' : '';
-  if (attrInput) {
-    attrInput.disabled = isColor;
-    attrInput.required = !isColor;
-  }
-}
-
-function removeColorRow(idx) {
-  const row = document.getElementById(`color-row-${idx}`);
-  if (row) row.remove();
-  // Re-label
-  document.querySelectorAll('[data-color-idx]').forEach((r, i) => {
-    const badge = r.querySelector('.color-row-badge');
-    if (badge) badge.textContent = i === 0 ? '★ Main Color' : `Color #${i + 1}`;
-    r.classList.toggle('is-main', i === 0);
-  });
-}
-
-// ─── Size management per color ────────────────────────────────────
-const colorSizes = {}; // colorIdx -> [{ size, price, salePrice, stock }]
-const colorModelNumberMaps = {}; // colorIdx -> { size: model number }
-
-function handleSizeInput(e, idx) {
-  if (e.key === 'Enter' || e.key === ',') {
-    e.preventDefault();
-    const input = document.getElementById(`size-input-${idx}`);
-    const val   = input.value.trim().replace(/,/g, '');
-    if (val) { addSize(idx, val); input.value = ''; }
-  }
-}
-
-function commitPendingSizes() {
-  document.querySelectorAll('[data-color-idx]').forEach(row => {
-    const idx = Number(row.dataset.colorIdx);
-    const input = document.getElementById(`size-input-${idx}`);
-    if (!input || !input.value.trim()) return;
-    input.value.split(',').map(size => size.trim()).filter(Boolean)
-      .forEach(size => addSize(idx, size));
-    input.value = '';
-  });
-}
-
-function addSize(idx, size, price, salePrice, stock, stockStatus, status) {
-  size = size.trim();
-  if (!size) return;
-  if (!colorSizes[idx]) colorSizes[idx] = [];
-  if (colorSizes[idx].find(s => s.size === size)) return; // no duplicates
-
-  colorSizes[idx].push({ size, price: price || '', salePrice: salePrice || '', stock: stock || 0, stockStatus: stockStatus || 'instock', status: status || 'publish' });
-
-  // Add visual tag
-  const wrap = document.getElementById(`size-tags-${idx}`);
-  const tag  = document.createElement('span');
-  tag.className = 'size-tag';
-  tag.dataset.size = size;
-  tag.innerHTML = `${escHtml(size)}<button type="button" class="size-tag-remove" onclick="removeSize(${idx}, this.closest('.size-tag').dataset.size)">×</button>`;
-  wrap.insertBefore(tag, document.getElementById(`size-input-${idx}`));
-
-  refreshSizePricingTable(idx);
-}
-
-function removeSize(idx, size) {
-  if (!colorSizes[idx]) return;
-  colorSizes[idx] = colorSizes[idx].filter(s => s.size !== size);
-
-  const wrap = document.getElementById(`size-tags-${idx}`);
-  const tag  = wrap.querySelector(`[data-size="${CSS.escape(size)}"]`);
-  if (tag) tag.remove();
-
-  refreshSizePricingTable(idx);
-}
-
-function refreshSizePricingTable(idx) {
-  const sizes     = colorSizes[idx] || [];
-  const modelNumberMap = colorModelNumberMaps[idx] || {};
-  const container = document.getElementById(`size-pricing-${idx}`);
-  if (!container) return;
-
-  if (!sizes.length) {
-    container.innerHTML = '';
-    return;
-  }
-
-  let html = `<label class="vs-label" style="margin-bottom:6px">Per-Size Pricing & Stock</label>
-    <table class="price-map-table seller-variation-table seller-variation-editor" role="table" aria-label="Pricing and stock by size">
-      <thead><tr>
-        <th>Size</th>
-        <th>Model Number</th>
-        <th>Regular Price (EGP) <span style="color:var(--red)">*</span></th>
-        <th>Sale Price (EGP) <span style="font-weight:400;font-size:10px;color:var(--mid)">optional — overrides % discount</span></th>
-        <th>Stock Qty</th>
-        <th>Stock Status</th>
-        <th>Availability</th>
-        <th style="background:#fff8f5;color:var(--orange);min-width:100px">Effective Price</th>
-      </tr></thead>
-      <tbody role="rowgroup">`;
-
-  sizes.forEach(({ size, price, salePrice, stock, stockStatus, status }) => {
-    const ss = stockStatus || 'instock';
-    const st = status || 'publish';
-    html += `<tr role="row">
-      <td role="cell" class="seller-variation-name"><strong>${escHtml(size)}</strong></td>
-      <td role="cell" data-label="Model number"><input type="text" aria-label="Model number" name="colors[${idx}][model_number_map][${escHtml(size)}]"
-                 value="${escHtml(String(modelNumberMap[size] || ''))}" maxlength="120" placeholder="Optional"
-                 class="vs-input" style="border:none;padding:2px 4px;width:130px"></td>
-      <td role="cell" data-label="Price (EGP)"><input type="number" aria-label="Regular price (EGP)" name="colors[${idx}][price_map][${escHtml(size)}]"
-                 value="${escHtml(String(price || ''))}" step="0.01" min="0" placeholder="0.00"
-                 data-role="regular" data-size="${escHtml(size)}"
-                 oninput="recalcEffective(${idx}, this.dataset.size)"
-                 class="vs-input" style="border:none;padding:2px 4px;width:100px"></td>
-      <td role="cell" data-label="Sale price (EGP)"><input type="number" aria-label="Sale price (EGP)" name="colors[${idx}][sale_price_map][${escHtml(size)}]"
-                 value="${salePrice ? escHtml(String(salePrice)) : ''}" step="0.01" min="0" placeholder="leave blank"
-                 data-role="sale" data-size="${escHtml(size)}"
-                 oninput="recalcEffective(${idx}, this.dataset.size)"
-                 class="vs-input" style="border:none;padding:2px 4px;width:100px"></td>
-      <td role="cell" data-label="Stock quantity"><input type="number" aria-label="Stock quantity" name="colors[${idx}][stock][${escHtml(size)}]"
-                 value="${escHtml(String(stock || 0))}" min="0" placeholder="0"
-                 class="vs-input" style="border:none;padding:2px 4px;width:80px"></td>
-      <td role="cell" data-label="Stock status">
-        <select aria-label="Stock status" name="colors[${idx}][stock_status_map][${escHtml(size)}]" class="vs-input" style="border:none;padding:2px 4px;font-size:12px">
-          <option value="instock"     ${ss==='instock'     ? 'selected' : ''}>In Stock</option>
-          <option value="outofstock"  ${ss==='outofstock'  ? 'selected' : ''}>Out of Stock</option>
-          <option value="onbackorder" ${ss==='onbackorder' ? 'selected' : ''}>On Backorder</option>
-        </select>
-      </td>
-      <td role="cell" data-label="Availability">
-        <select aria-label="Availability" name="colors[${idx}][status_map][${escHtml(size)}]" class="vs-input" style="border:none;padding:2px 4px;font-size:12px">
-          <option value="publish" ${st==='publish' ? 'selected' : ''}>Active</option>
-          <option value="draft"   ${st==='draft'   ? 'selected' : ''}>Disabled</option>
-        </select>
-      </td>
-      <td role="cell" class="eff-price-cell" data-label="Effective price" data-size-key="${escHtml(size)}" style="font-weight:600;font-size:13px">—</td>
-    </tr>`;
-  });
-
-  html += '</tbody></table>';
-  container.innerHTML = html;
-
-  // Compute initial effective prices after rendering
-  sizes.forEach(({ size }) => recalcEffective(idx, size));
+  window.variationEditor.toggle(on);
 }
 
 function previewColorImages(input, idx) {
@@ -1880,26 +1443,11 @@ function productStepIssues(step) {
     issues.push('Enter a product name in English.');
   }
   if (step === 'pricing') {
-    commitPendingSizes();
-    const rows = document.querySelectorAll('.color-row');
-    rows.forEach(row => row.classList.remove('has-error'));
     if (document.getElementById('has-variations-toggle').checked) {
-      if (!rows.length) issues.push('Add at least one variation.');
-      rows.forEach((row, index) => {
-        const name = row.querySelector('[name$="[name]"]')?.value.trim();
-        const type = row.querySelector('[name$="[type]"]')?.value;
-        const rowIssues = [];
-        if (type === 'attribute' && !name) rowIssues.push('enter an attribute value');
-        if (!row.querySelector('.size-tag')) rowIssues.push('add at least one size');
-        if ([...row.querySelectorAll('input[name*="[price_map]"]')].some(input => Number(input.value) <= 0)) {
-          rowIssues.push('enter a price for each size');
-        }
-        if (rowIssues.length) {
-          row.classList.add('has-error');
-          issues.push('Variation ' + (index + 1) + ': ' + rowIssues.join(', ') + '.');
-        }
-      });
+      issues.push(...window.variationEditor.issues());
     } else {
+      issues.push(...vendorSimplePriceIssues(document.getElementById('product-form'),
+        Number(document.querySelector('[name="discount_percentage"]').value || 0)));
       if (Number(document.getElementById('simple-regular-price').value) <= 0) {
         issues.push('Enter a regular price greater than zero.');
       }
@@ -1914,14 +1462,20 @@ function productStepIssues(step) {
 
 // ─── Init (page load) ──────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', function () {
-  if (EDIT_HAS_VARIATIONS) {
-    EDIT_COLOR_ROWS.forEach(c => addColorRow(c));
-    document.getElementById('has-variations-toggle').checked = true;
-    toggleVariations(true);
-  } else {
-    toggleVariations(false);
-  }
-
+  window.addEventListener('pageshow', () => {
+    const form = document.getElementById('product-form');
+    delete form.dataset.saving;
+    form.removeAttribute('aria-busy');
+    form.querySelector('[data-pending-action]')?.remove();
+    form.querySelectorAll('[data-was-disabled]').forEach(button => {
+      button.disabled = button.dataset.wasDisabled === 'true';
+      delete button.dataset.wasDisabled;
+    });
+    form.querySelectorAll('[data-original-content]').forEach(button => {
+      button.innerHTML = button.dataset.originalContent;
+      delete button.dataset.originalContent;
+    });
+  });
   // Init discount hint + effective price previews
   const discPct = document.querySelector('[name="discount_percentage"]');
   if (discPct) updateDiscountHint(discPct.value);
@@ -1930,39 +1484,36 @@ document.addEventListener('DOMContentLoaded', function () {
   // ── Auto-scroll to error summary + highlight bad color rows ──────
   const summary = document.getElementById('error-summary');
   if (summary) {
-    if (!document.querySelector('[data-product-wizard].is-guided')) {
+    if (!location.hash && !document.querySelector('[data-product-wizard].is-guided')) {
       setTimeout(() => summary.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
     }
-    // Mark attribute rows missing a value or any variation row missing sizes.
-    document.querySelectorAll('.color-row').forEach(row => {
-      const isAttribute = row.querySelector('[name$="[type]"]')?.value === 'attribute';
-      const nm  = row.querySelector('[name$="[name]"]')?.value?.trim() || '';
-      const sz  = row.querySelectorAll('.size-tag').length;
-      if ((isAttribute && !nm) || sz === 0) row.classList.add('has-error');
-    });
   }
 
   // ── Client-side pre-validation on submit ─────────────────────────
   document.getElementById('product-form').addEventListener('submit', function (e) {
+    const form = e.currentTarget;
+    if (form.dataset.saving === '1') { e.preventDefault(); return; }
     const issues = [...new Set(['details', 'pricing', 'photos'].flatMap(productStepIssues))];
 
-    if (issues.length === 0) {
-      // Inject hidden sizes[] inputs from the colorSizes object so the server receives them
-      document.querySelectorAll('[data-color-idx]').forEach(row => {
-        const idx = row.dataset.colorIdx;
-        // Remove any previously injected hidden size inputs for this color
-        row.querySelectorAll('input[data-injected-size]').forEach(el => el.remove());
-        const sizes = colorSizes[idx] || [];
-        sizes.forEach(({ size }) => {
-          const hidden = document.createElement('input');
-          hidden.type  = 'hidden';
-          hidden.name  = `colors[${idx}][sizes][]`;
-          hidden.value = size;
-          hidden.setAttribute('data-injected-size', '1');
-          row.appendChild(hidden);
+    if (!issues.length) {
+      if (!form.classList.contains('product-editor-form--edit')) {
+        // A disabled submit button is omitted from the request. Preserve its action.
+        const action = document.createElement('input');
+        action.type = 'hidden'; action.name = 'save_action';
+        action.value = e.submitter?.value || 'save';
+        action.dataset.pendingAction = '1';
+        form.append(action);
+        form.dataset.saving = '1';
+        form.setAttribute('aria-busy', 'true');
+        form.querySelectorAll('.product-save-dock button').forEach(button => {
+          button.dataset.wasDisabled = String(button.disabled);
+          button.disabled = true;
         });
-      });
-      return; // all good — let the form submit
+        const submitter = e.submitter || document.getElementById('product-submit-btn');
+        submitter.dataset.originalContent = submitter.innerHTML;
+        submitter.textContent = 'Saving product…';
+      }
+      return;
     }
     e.preventDefault();
 
@@ -2089,7 +1640,7 @@ function fillFakeData() {
 </script>
 
 @unless($isEdit)
-<script src="{{ asset('js/vendor-product-wizard.js') }}?v={{ filemtime(public_path('js/vendor-product-wizard.js')) }}" defer></script>
+<script src="{{ asset('js/vendor-product-wizard.js') }}?v={{ filemtime(public_path('js/vendor-product-wizard.js')) }}-preview-1" defer></script>
 @endunless
 
 @endsection

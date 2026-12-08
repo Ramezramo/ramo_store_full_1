@@ -1,6 +1,8 @@
 @extends('layouts.app')
 @php
-  $isAr = session('locale') === 'ar';
+  $isAr = session('locale') === 'ar'; 
+  $variationOptionFailures = app(\App\Services\Catalog\ProductPublicationValidator::class)->variationFailures($variations);
+  $productCanBePurchased = $productCanBePurchased && !$variationOptionFailures;
   $displayProductName = $product->tl_display_name ?? $product->timeline_name ?? $product->name;
   $displayProductDescription = $product->tl_display_description ?? $product->timeline_description ?? $product->description;
   $productText = [
@@ -22,9 +24,18 @@
 @endphp
 @section('title', $displayProductName . ' — Ramo Store')
 
+@if($vendorPreview ?? false)
+@section('meta_robots', 'noindex,nofollow')
+@endif
 @section('content')
 <div class="page product-page {{ $isAr ? 'product-page-ar' : '' }}" dir="{{ $isAr ? 'rtl' : 'ltr' }}">
 
+  @if($vendorPreview ?? false)
+  <aside role="status" style="padding:14px 16px;margin-bottom:18px;background:#fff5ed;border:1px solid #f7c7ab;border-radius:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <div style="flex:1"><strong>{{ request()->routeIs('admin.products.preview') ? ($isAr ? 'معاينة خاصة للإدارة' : 'Private admin preview') : ($isAr ? 'معاينة خاصة للبائع' : 'Private vendor preview') }}</strong><p style="margin-top:4px;font-size:13px">{{ $isAr ? 'دي معاينة للنسخة المحفوظة. الشراء متوقف هنا، وحالة النشر ما اتغيرتش.' : 'Showing the saved version. Ordering is disabled in preview. Publication status is unchanged.' }}</p></div>
+    <a href="{{ route(request()->routeIs('admin.products.preview') ? 'admin.products.show' : 'vendor.products.edit', $product->id) }}" style="font-weight:700;text-decoration:underline">{{ request()->routeIs('admin.products.preview') ? ($isAr ? 'ارجع للمنتج' : 'Back to admin product') : ($isAr ? 'ارجع للتعديل' : 'Back to editor') }}</a>
+  </aside>
+  @endif
   <div class="breadcrumb">
     <a href="{{ route('home') }}">{{ $isAr ? 'الرئيسية' : 'Home' }}</a><span>/</span>
     <a href="{{ route('shop') }}">{{ $isAr ? 'المتجر' : 'Shop' }}</a><span>/</span>
@@ -170,7 +181,9 @@
 
       {{-- Stock badge --}}
       <div id="stock-display" class="pi-stock">
-        @if(!$productCanBePurchased)
+        @if($variationOptionFailures)
+          <span class="badge-stock-no">{{ $isAr ? 'اختيارات المنتج مش متاحة مؤقتًا. تواصل مع المتجر.' : 'Product options are temporarily unavailable. Please contact the store.' }}</span>
+        @elseif(!$productCanBePurchased)
           <span class="badge-stock-no">{{ $isAr ? 'المنتج مش متاح للشراء دلوقتي' : 'This product is currently unavailable to order' }}</span>
         @elseif($product->stock_quantity > 0)
           <span class="badge-stock-ok">✓ {{ $isAr ? 'متوفر' : 'In Stock' }} ({{ number_format($product->stock_quantity) }} {{ $isAr ? 'متاح' : 'available' }})</span>
@@ -271,7 +284,7 @@
         </div>
       @endif
 
-      @if(!empty($attrMap))
+      @if(!$variationOptionFailures && !empty($attrMap))
       <div id="single-variation-options" class="pi-variations-wrap">
         @foreach($attrMap as $attrKey => $attrValues)
           @php
@@ -301,7 +314,8 @@
                 @else
                   <button type="button" class="var-btn" aria-pressed="false"
                           data-attr-key="{{ $attrKey }}" data-attr-val="{{ $val }}"
-                          onclick="selectAttr(this.dataset.attrKey,this.dataset.attrVal)">{{ $val }}</button>
+                          data-attr-display="{{ \App\Support\StorefrontPresentation::attributeValue((string) $val, $isAr) }}"
+                          onclick="selectAttr(this.dataset.attrKey,this.dataset.attrVal)">{{ \App\Support\StorefrontPresentation::attributeValue((string) $val, $isAr) }}</button>
                 @endif
               @endforeach
             </div>
@@ -392,126 +406,6 @@
     </div>
 
   </div>
-
-  @if($variations->count())
-    @php
-      $debugVariationRows = $variations->map(function ($variation) use ($discPct, $isAr, $minimumOrderQty, $configuredMaximumOrderQty, $product) {
-        $attrs = is_array($variation->attributes) ? $variation->attributes : [];
-        $color = null;
-        $size = null;
-        $otherAttributes = [];
-        foreach ($attrs as $key => $value) {
-          $normalizedKey = strtolower((string) $key);
-          if ($normalizedKey === 'color') {
-            $color = $value;
-          } elseif ($normalizedKey === 'size') {
-            $size = $value;
-          } elseif (str_starts_with($normalizedKey, '_')) {
-            continue;
-          } else {
-            $otherAttributes[] = ((string) $key) . ': ' . ((string) $value);
-          }
-        }
-
-        $originalPrice = (float) ($variation->regular_price ?? 0);
-        $currentPrice = (float) ($variation->price ?? 0);
-        if ($discPct > 0 && $originalPrice > 0 && $currentPrice >= $originalPrice) {
-          $currentPrice = round($originalPrice * (1 - $discPct / 100), 2);
-        }
-        $discountAmount = max(0, $originalPrice - $currentPrice);
-        $discountPercent = $originalPrice > 0 && $discountAmount > 0
-          ? round(($discountAmount / $originalPrice) * 100)
-          : 0;
-
-        $stock = max(0, (int) ($variation->stock_quantity ?? 0));
-        $maximumOrderQty = $configuredMaximumOrderQty > 0
-          ? min($stock, $configuredMaximumOrderQty)
-          : $stock;
-        if ($product->sold_individually ?? false) {
-          $maximumOrderQty = min($maximumOrderQty, 1);
-        }
-
-        return [
-          'id' => $variation->id,
-          'color' => $color !== null ? \App\Support\StorefrontLabels::color($color, $isAr) : '—',
-          'size' => $size !== null ? (string) $size : '—',
-          'other' => $otherAttributes ? implode(' · ', $otherAttributes) : '—',
-          'original_price' => $originalPrice,
-          'current_price' => $currentPrice,
-          'discount_percent' => $discountPercent,
-          'stock' => $stock,
-          'minimum_order_qty' => $minimumOrderQty,
-          'maximum_order_qty' => max(0, $maximumOrderQty),
-        ];
-      });
-    @endphp
-    <section class="debug-variation-widget" aria-label="{{ $isAr ? 'تفاصيل المتغيرات' : 'Variation details' }}">
-      <div class="debug-variation-header">
-        <div>
-          <div class="debug-variation-kicker">{{ $isAr ? 'تفاصيل المنتج' : 'VARIATION DETAILS' }}</div>
-          <h2>{{ $isAr ? 'كل الاختيارات المتاحة' : 'Available variations' }}</h2>
-        </div>
-        <span class="debug-variation-count">{{ $debugVariationRows->count() }} {{ $isAr ? 'متغير' : 'variations' }}</span>
-      </div>
-      <div class="debug-variation-scroll">
-        <table class="debug-variation-table">
-          <thead>
-            <tr>
-              <th>{{ $isAr ? 'اللون' : 'Color' }}</th>
-              <th>{{ $isAr ? 'المقاس' : 'Size' }}</th>
-              <th>{{ $isAr ? 'بيانات إضافية' : 'Other attributes' }}</th>
-              <th>{{ $isAr ? 'السعر الأصلي' : 'Original price' }}</th>
-              <th>{{ $isAr ? 'السعر الحالي' : 'Current price' }}</th>
-              <th>{{ $isAr ? 'الخصم' : 'Discount' }}</th>
-              <th>{{ $isAr ? 'الحد الأدنى' : 'Min / order' }}</th>
-              <th>{{ $isAr ? 'الحد الأقصى' : 'Max / order' }}</th>
-              <th>{{ $isAr ? 'المتاح' : 'Available' }}</th>
-              <th>ID</th>
-            </tr>
-          </thead>
-          <tbody>
-            @foreach($debugVariationRows as $row)
-              <tr class="{{ $row['stock'] > 0 ? '' : 'is-out-of-stock' }}">
-                <td>{{ $row['color'] }}</td>
-                <td>{{ $row['size'] }}</td>
-                <td>{{ $row['other'] }}</td>
-                <td>{{ number_format($row['original_price'], 2) }} EGP</td>
-                <td class="debug-current-price">{{ number_format($row['current_price'], 2) }} EGP</td>
-                <td>
-                  @if($row['discount_percent'] > 0)
-                    <span class="debug-discount-badge">-{{ $row['discount_percent'] }}%</span>
-                  @else
-                    —
-                  @endif
-                </td>
-                <td>{{ number_format($row['minimum_order_qty']) }}</td>
-                <td>{{ number_format($row['maximum_order_qty']) }}</td>
-                <td>{{ number_format($row['stock']) }}</td>
-                <td><code>{{ $row['id'] }}</code></td>
-              </tr>
-            @endforeach
-          </tbody>
-        </table>
-      </div>
-    </section>
-    <style>
-      .debug-variation-widget{max-width:1200px;margin:28px auto 0;padding:18px;background:#fff7ed;border:1px solid #fed7aa;border-radius:16px;box-shadow:0 5px 18px rgba(120,53,15,.06);}
-      .debug-variation-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px;}
-      .debug-variation-header h2{margin:3px 0 0;color:#7c2d12;font-size:18px;}
-      .debug-variation-kicker{color:#c2410c;font-size:10px;font-weight:850;letter-spacing:.12em;}
-      .debug-variation-count{padding:6px 10px;border-radius:999px;background:#ffedd5;color:#9a3412;font-size:12px;font-weight:800;white-space:nowrap;}
-      .debug-variation-scroll{overflow-x:auto;border:1px solid #fed7aa;border-radius:11px;background:#fff;}
-      .debug-variation-table{width:100%;min-width:980px;border-collapse:collapse;font-size:12px;color:#431407;}
-      .debug-variation-table th,.debug-variation-table td{padding:10px 11px;border-bottom:1px solid #ffedd5;text-align:start;vertical-align:middle;white-space:nowrap;}
-      .debug-variation-table th{background:#ffedd5;color:#7c2d12;font-size:11px;font-weight:850;}
-      .debug-variation-table tbody tr:last-child td{border-bottom:0;}
-      .debug-variation-table tbody tr.is-out-of-stock{background:#fff1f2;color:#9f1239;}
-      .debug-current-price{font-weight:850;color:#166534;}
-      .debug-discount-badge{display:inline-flex;padding:3px 6px;border-radius:6px;background:#dcfce7;color:#166534;font-weight:850;}
-      .debug-variation-table code{font-size:11px;color:#7c2d12;}
-      @media (max-width:700px){.debug-variation-widget{margin-top:20px;padding:12px;border-radius:12px}.debug-variation-header h2{font-size:15px}.debug-variation-table{min-width:920px;font-size:11px}.debug-variation-table th,.debug-variation-table td{padding:8px 9px}}
-    </style>
-  @endif
 
   {{-- ═══ REVIEWS SECTION --}}
   @php
@@ -748,6 +642,7 @@
 {{-- ── Sticky Add-to-Cart bar ── --}}
 @if($productCanBePurchased)
 <div id="sticky-atc-bar" class="sticky-atc-bar" aria-hidden="true">
+  <span class="nav-glass" aria-hidden="true"></span>
   <div class="sticky-atc-inner">
     <div class="sticky-atc-info">
       @if($product->thumbnail_url)
@@ -773,48 +668,54 @@
 <style>
 /* ── Sticky ATC bar ── */
 .sticky-atc-bar {
-  position: fixed; bottom: 0; left: 0; right: 0; z-index: 999;
-  background: #fff; border-top: 1px solid #e8e8e4;
-  box-shadow: 0 -4px 20px rgba(0,0,0,.10);
-  transform: translateY(100%);
-  transition: transform .3s cubic-bezier(.4,0,.2,1);
-  will-change: transform;
+  position:fixed;bottom:12px;inset-inline:24px;z-index:999;
+  max-inline-size:1200px;margin-inline:auto;
+  isolation:isolate;border:0;border-radius:22px;background:transparent;box-shadow:none;
+  transform:translateY(calc(100% + var(--mobile-nav-height,58px) + 32px));
+  visibility:hidden;pointer-events:none;
+  transition:transform .3s cubic-bezier(.4,0,.2,1),visibility .3s step-end;
 }
-.sticky-atc-bar.visible { transform: translateY(0); }
+.sticky-atc-bar.visible {
+  transform:translateY(0);visibility:visible;pointer-events:auto;
+  transition-timing-function:cubic-bezier(.4,0,.2,1),step-start;
+}
+.sticky-atc-bar>.nav-glass{border-radius:inherit}
 .sticky-atc-inner {
   max-width: 1200px; margin: 0 auto;
   display: flex; align-items: center; justify-content: space-between;
   gap: 16px; padding: 12px 24px;
 }
-.sticky-atc-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.sticky-atc-info { flex:1; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .sticky-atc-thumb {
   width: 48px; height: 48px; border-radius: 8px;
   object-fit: contain; background: #f5f5f3; flex-shrink: 0;
 }
 .sticky-atc-meta { min-width: 0; }
 .sticky-atc-name {
-  font-size: 14px; font-weight: 700; color: #1a1a1a;
+  font-size: 14px; font-weight: 700; color: #fff; text-shadow:none;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.sticky-atc-price { font-size: 14px; color: #555; margin-top: 2px; }
+.sticky-atc-price { font-size:14px;color:#fff;text-shadow:none;margin-top:2px; }
 .sticky-atc-btn {
   flex-shrink: 0;
-  background: #1a1a1a; color: #fff;
+  background:rgba(255,255,255,.22);color:#fff;text-shadow:var(--glass-text-shadow);box-shadow:inset 0 1px 0 #ffffffb3,inset 0 0 12px #ffffff26,0 2px 8px #00000026;
   border: none; border-radius: 100px;
   padding: 12px 32px; font-size: 15px; font-weight: 700;
   cursor: pointer; transition: background .18s, transform .15s;
   white-space: nowrap;
 }
-.sticky-atc-btn:hover { background: #333; transform: scale(1.02); }
+.sticky-atc-btn:hover { background:rgba(255,255,255,.32); }
+.sticky-atc-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.sticky-atc-bar{transition:none}}
 @media(max-width:768px){
   /* Stay directly above the mobile navigation, including Android viewport changes. */
-  .sticky-atc-bar { bottom:calc(var(--mobile-nav-height, 58px) + var(--mobile-nav-viewport-offset, 0px)); border-radius: 12px 12px 0 0; }
+  .sticky-atc-bar { inset-inline:var(--mobile-dock-inset,6px);bottom:calc(var(--mobile-dock-bottom,4px) + var(--mobile-dock-height,50px) + var(--mobile-dock-gap,4px)); }
 }
 @media(max-width:600px){
-  .sticky-atc-inner { padding: 10px 16px; }
+  .sticky-atc-inner { gap:8px;padding:8px 12px; }
   .sticky-atc-thumb { display: none; }
   .sticky-atc-name { font-size: 13px; }
-  .sticky-atc-btn { padding: 11px 20px; font-size: 14px; }
+  .sticky-atc-btn { min-height:40px;padding:9px 16px;font-size:13px; }
 }
 
 /* Desktop product details remain compact beside the gallery. */
@@ -1026,7 +927,7 @@ function variationForColor(colorValue) {
 function orderableVariationForColor(colorValue) {
   return VAR_DATA.find(v => {
     if (COLOR_ATTR_KEY && v.attrs[COLOR_ATTR_KEY] !== colorValue) return false;
-    return Number(v.stock) > 0 && maximumOrderQuantity(v.stock) >= MIN_ORDER_QTY;
+    return v.can_sell && Number(v.stock) > 0 && maximumOrderQuantity(v.stock) >= MIN_ORDER_QTY;
   }) || null;
 }
 
@@ -1059,9 +960,26 @@ function updateAvailability() {
         button.closest('.var-color-option').hidden = !isValid;
         const outOfStock = !orderableVariationForColor(value);
         button.setAttribute('aria-disabled', String(outOfStock));
+        button.disabled = outOfStock;
+        button.title = outOfStock ? PRODUCT_TEXT.unavailable : '';
         button.classList.toggle('out-of-stock', outOfStock);
       } else {
         button.hidden = !isValid;
+        const orderable = VAR_DATA.some(variation => {
+          if (!variation.can_sell || Number(variation.stock) <= 0
+              || maximumOrderQuantity(variation.stock) < MIN_ORDER_QTY) return false;
+          if (variation.attrs[key] !== value) return false;
+          if (COLOR_ATTR_KEY && selectedColorValues.size
+              && !selectedColorValues.has(variation.attrs[COLOR_ATTR_KEY])) return false;
+          return ATTR_KEYS.slice(0, ATTR_KEYS.indexOf(key)).every(previous =>
+            selectedAttrs[previous] === undefined || variation.attrs[previous] === selectedAttrs[previous]);
+        });
+        button.disabled = !orderable;
+        button.classList.toggle('out-of-stock', !orderable);
+        button.title = orderable ? '' : PRODUCT_TEXT.unavailable;
+        button.dataset.unavailableLabel = orderable ? '' : PRODUCT_TEXT.unavailable;
+        const label = button.textContent.trim();
+        button.setAttribute('aria-label', orderable ? label : label + ' — ' + PRODUCT_TEXT.unavailable);
       }
     });
   });
@@ -1071,6 +989,7 @@ function updateAvailability() {
 // If it is unavailable, prefer the first orderable variation instead.
 (function () {
   const isOrderable = (variation) => variation
+    && variation.can_sell
     && Number(variation.stock) > 0
     && maximumOrderQuantity(variation.stock) >= MIN_ORDER_QTY;
   const preferred = VAR_DATA.find(v => v.main && isOrderable(v))
@@ -1158,7 +1077,11 @@ function selectAttr(key, value) {
     }
 
     selectedColorValues = new Set([value]);
-    if (!variationForColor(value)) selectedAttrs = {};
+    const matching = variationForColor(value);
+    if (!matching?.can_sell || Number(matching.stock) <= 0 || maximumOrderQuantity(matching.stock) < MIN_ORDER_QTY) {
+      const fallback = orderableVariationForColor(value);
+      selectedAttrs = Object.fromEntries(Object.entries(fallback.attrs).filter(([key]) => key !== COLOR_ATTR_KEY));
+    }
 
     const colorImg = getColorImage(key, value);
     if (colorImg) {
@@ -2120,7 +2043,11 @@ function deleteReview(btn, id, productId) {
 .pi-desc { margin-top: 4px; }
 
 /* ═══ Reviews Section ═══════════════════════════════════════════════ */
-.reviews-section { margin-top: 64px; }
+.reviews-section {
+  margin-block-start: clamp(12px, 2.5vw, 32px);
+  padding-block-start: clamp(10px, 2vw, 24px);
+  border-block-start: 1px solid var(--c-light);
+}
 
 /* Overview panel */
 .rv-overview {
@@ -2338,6 +2265,30 @@ function deleteReview(btn, id, productId) {
   }, { threshold: 0 });
 
   observer.observe(mainBtn);
+  // A fast scroll can jump past the button without an intersection change.
+  const scrollRoot = document.documentElement.classList.contains('catalog-keep-alive')
+    ? mainBtn.closest('[data-catalog-view]') || window
+    : window;
+  let pendingFrame = null;
+  function syncBar() {
+    pendingFrame = null;
+    setBar(mainBtn.getBoundingClientRect().bottom < 0);
+  }
+  function scheduleSync() {
+    if (pendingFrame === null) pendingFrame = requestAnimationFrame(syncBar);
+  }
+  scrollRoot.addEventListener('scroll', scheduleSync, { passive: true });
+  window.addEventListener('resize', scheduleSync);
+  window.addEventListener('pageshow', scheduleSync);
+  window.addEventListener('pagehide', event => {
+    if (event.persisted) return;
+    observer.disconnect();
+    scrollRoot.removeEventListener('scroll', scheduleSync);
+    window.removeEventListener('resize', scheduleSync);
+    window.removeEventListener('pageshow', scheduleSync);
+    if (pendingFrame !== null) cancelAnimationFrame(pendingFrame);
+  });
+  scheduleSync();
 })();
 </script>
 @endpush

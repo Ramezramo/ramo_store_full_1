@@ -133,7 +133,7 @@
   </div>
   <div class="odx-facts">
     <div class="odx-fact"><span class="odx-fact-label">{{ $isAr ? 'رقم الطلب' : 'Order number' }}</span><span class="odx-fact-value">#{{ $order->id }}</span></div>
-    <div class="odx-fact"><span class="odx-fact-label">{{ $isAr ? 'الدفع' : 'Payment' }}</span><span class="odx-fact-value">{{ $order->payment_method_title ?: ($isAr ? 'غير محدد' : 'Not specified') }}</span></div>
+    <div class="odx-fact"><span class="odx-fact-label">{{ $isAr ? 'الدفع' : 'Payment' }}</span><span class="odx-fact-value">{{ \App\Support\StorefrontPresentation::paymentMethod($order->payment_method, $order->payment_method_title, $isAr) }}</span></div>
     <div class="odx-fact"><span class="odx-fact-label">{{ $isAr ? 'إجمالي الطلب' : 'Order total' }}</span><span class="odx-fact-value" style="color:var(--odx-accent)">{{ number_format($order->final_total, 2) }} EGP</span></div>
   </div>
   @if($order->payment_method === 'cod')
@@ -393,7 +393,7 @@
                 @if(!empty($item['product_info']['sku']))<span class="odx-product-tag">SKU: {{ $item['product_info']['sku'] }}</span>@endif
                 @if(!empty($item['model_number']))<span class="odx-product-tag">{{ $isAr ? 'موديل' : 'Model' }}: {{ $item['model_number'] }}</span>@endif
                 @if(!empty($item['attributes']) && is_array($item['attributes']))
-                  @foreach(\App\Support\ProductAttributes::visible($item['attributes'] ?? []) as $k => $v)<span class="odx-product-tag">{{ $k }}: {{ $v }}</span>@endforeach
+                  @foreach(\App\Support\ProductAttributes::visible($item['attributes'] ?? []) as $k => $v)<span class="odx-product-tag">{{ \App\Support\StorefrontPresentation::attributeLabel((string) $k, $isAr) }}: {{ \App\Support\StorefrontPresentation::attributeValue((string) $v, $isAr) }}</span>@endforeach
                 @endif
               </div>
             </div>
@@ -477,7 +477,7 @@
             @if(!empty($item['product_info']['sku']))<span class="odx-product-tag">SKU: {{ $item['product_info']['sku'] }}</span>@endif
             @if(!empty($item['model_number']))<span class="odx-product-tag">{{ $isAr ? 'موديل' : 'Model' }}: {{ $item['model_number'] }}</span>@endif
             @if(!empty($item['attributes']) && is_array($item['attributes']))
-              @foreach(\App\Support\ProductAttributes::visible($item['attributes'] ?? []) as $k => $v)<span class="odx-product-tag">{{ $k }}: {{ $v }}</span>@endforeach
+              @foreach(\App\Support\ProductAttributes::visible($item['attributes'] ?? []) as $k => $v)<span class="odx-product-tag">{{ \App\Support\StorefrontPresentation::attributeLabel((string) $k, $isAr) }}: {{ \App\Support\StorefrontPresentation::attributeValue((string) $v, $isAr) }}</span>@endforeach
             @endif
           </div>
         </div>

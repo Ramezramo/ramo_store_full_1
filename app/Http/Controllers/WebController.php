@@ -132,6 +132,13 @@ class WebController extends Controller
                 $max   = (int) ($section['maxItemsToShow'] ?? 8);
                 $max   = max(1, min($max, 20));
                 $query = $this->baseProductQuery();
+                if ($section['showRating'] ?? ($layout === 'saleImages')) {
+                    $query->selectSub(
+                        DB::table('product_reviews')->selectRaw('AVG(rating)')
+                            ->whereColumn('product_id', 'p.id')->where('approved', true),
+                        'card_rating'
+                    );
+                }
                 if ($catId) {
                     $query->join('product_category as tl_pc', function ($j) use ($catId) {
                         $j->on('tl_pc.product_id', '=', 'p.id')
@@ -349,7 +356,7 @@ class WebController extends Controller
         }
 
         // ── Bulk-load variations for all section products ─────────
-        $allProductIds = collect($sectionProducts)->flatten(1)->pluck('id')->unique()->values()->toArray();
+        $allProductIds = collect($sectionProducts)->merge($sectionTrending)->merge($sectionArrivals)->flatten(1)->pluck('id')->unique()->values()->toArray();
         $sectionVariations = $this->loadProductVariations($allProductIds);
 
         // ── Load categories for category-strip sections ───────────
@@ -370,6 +377,29 @@ class WebController extends Controller
 
     public function homeProducts(Request $request)
     {
+        if ($request->has('ids')) {
+            $validated = $request->validate([
+                'ids' => 'required|array|min:1|max:20',
+                'ids.*' => 'required|integer|min:1|distinct',
+                'section' => 'required|integer|min:0|max:100000',
+            ]);
+            $lang = (string) $request->session()->get('locale', 'en');
+            $flashSale = FlashSaleService::getActive($lang);
+            $products = $this->baseProductQuery()->whereIn('p.id', $validated['ids'])->get()
+                ->map(fn ($p) => $this->localizeTimelineProductText($this->parseProduct($p, $flashSale), $lang))
+                ->sortBy(fn ($p) => array_search($p->id, $validated['ids']));
+            $variations = $this->loadProductVariations($products->pluck('id')->all());
+            $html = '';
+            foreach ($products as $product) {
+                $html .= view('web.partials.product-card', [
+                    'p' => $product,
+                    'cardVariations' => $variations[$product->id] ?? [],
+                    'cardOptions' => ['idPrefix' => 'recent-'.$validated['section']],
+                ])->render();
+            }
+            return response()->json(['html' => $html, 'hasMore' => false, 'nextPage' => null]);
+        }
+
         $lang = (string) $request->session()->get('locale', 'en');
         $sections = $this->homeTimelineSections($lang);
         $sectionIndex = array_key_last($sections);
@@ -638,9 +668,38 @@ class WebController extends Controller
 
     public function product($id)
     {
+        return $this->renderProduct($id);
+    }
+
+    public function vendorPreview(int $id)
+    {
+        $vendor = app(\App\Services\VendorWorkspace::class)->vendor();
+        abort_unless($vendor && DB::table('products_data')->where('id', $id)
+            ->where('vendor_id', $vendor->id)->exists(), 404);
+
+        return $this->previewResponse($id);
+    }
+
+    public function adminPreview(int $id)
+    {
+        abort_unless(app(\App\Services\VendorWorkspace::class)->isAdmin(Auth::user()), 403);
+        abort_unless(DB::table('products_data')->where('id', $id)->exists(), 404);
+        return $this->previewResponse($id);
+    }
+
+    private function previewResponse(int $id)
+    {
+        return $this->renderProduct($id, true)
+            ->header('Cache-Control', 'private, no-store, max-age=0')
+            ->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    private function renderProduct($id, bool $vendorPreview = false)
+    {
         $locale = (string) session('locale', 'en');
         $flashSale = FlashSaleService::getActive($locale);
-        $data = StorefrontDataCache::rememberProduct(
+        $data = $vendorPreview ? $this->productPageData($id, $locale, $flashSale, true)
+            : StorefrontDataCache::rememberProduct(
             $locale, (string) $id, $flashSale,
             fn () => $this->productPageData($id, $locale, $flashSale)
         );
@@ -663,13 +722,13 @@ class WebController extends Controller
         $cartQuantities = $this->cartVariationQuantities($this->getCart(), (int) $id);
 
         return response()->view('web.product', $data + compact(
-            'userReviewed', 'userReview', 'helpfulVoted', 'inWishlist', 'cartQuantities'
+            'userReviewed', 'userReview', 'helpfulVoted', 'inWishlist', 'cartQuantities', 'vendorPreview'
         ))->header('Cache-Control', 'private, no-cache');
     }
 
-    private function productPageData($id, string $locale, ?object $flashSale): array
+    private function productPageData($id, string $locale, ?object $flashSale, bool $vendorPreview = false): array
     {
-        $raw = $this->baseProductQuery()
+        $raw = $this->baseProductQuery($vendorPreview)
             ->addSelect('p.status', 'p.acceptance_status', 'p.purchasable')
             ->groupBy('p.status', 'p.acceptance_status', 'p.purchasable')
             ->where('p.id', $id)
@@ -682,8 +741,8 @@ class WebController extends Controller
         if (! $raw) {
             $raw = DB::table('products_data as p')
                 ->where('p.id', $id)
-                ->where('p.status', 'publish')
-                ->where('p.acceptance_status', 'approved')
+                ->when(!$vendorPreview, fn ($query) => $query->where('p.status', 'publish')
+                    ->where('p.acceptance_status', 'approved'))
                 ->select(
                     'p.id', 'p.name', 'p.slug', 'p.images', 'p.translations',
                     'p.description', 'p.stock_quantity', 'p.unit',
@@ -735,7 +794,7 @@ class WebController extends Controller
             }
         }
 
-        $productCanBePurchased = CartRules::purchasable($raw, $vendor?->status === 'approved');
+        $productCanBePurchased = !$vendorPreview && CartRules::purchasable($raw, $vendor?->status === 'approved');
 
         $related = $this->baseProductQuery()
             ->where('p.id', '!=', $id)
@@ -829,7 +888,7 @@ class WebController extends Controller
             ->toArray();
     }
 
-    private function baseProductQuery()
+    private function baseProductQuery(bool $includeUnpublished = false)
     {
         return DB::table('products_data as p')
             ->select(
@@ -844,8 +903,8 @@ class WebController extends Controller
                 $this->productCategoryIdsSelect()
             )
             ->join('product_variations as pv', 'pv.product_id', '=', 'p.id')
-            ->where('p.status', 'publish')
-            ->where('p.acceptance_status', 'approved')
+            ->when(!$includeUnpublished, fn ($query) => $query->where('p.status', 'publish')
+                ->where('p.acceptance_status', 'approved'))
             ->groupBy(
                 'p.id', 'p.name', 'p.slug', 'p.images', 'p.translations',
                 'p.description', 'p.stock_quantity', 'p.unit',

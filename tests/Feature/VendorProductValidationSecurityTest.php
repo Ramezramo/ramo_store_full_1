@@ -286,4 +286,170 @@ class VendorProductValidationSecurityTest extends TestCase
             ['_section' => 'tags', 'tags_input' => 'new keyword'])->assertRedirect();
         $this->assertStringContainsString('new keyword', DB::table('products_data')->where('id', $this->productId)->value('search_text'));
     }
+    private function optionRow(string $type, string $name, string $size, string $attributeName = ''): array
+    {
+        return [
+            'type' => $type, 'name' => $name, 'attribute_name' => $attributeName, 'color_code' => '#999999',
+            'sizes' => [$size], 'price_map' => [$size => 100], 'stock' => [$size => 5],
+        ];
+    }
+
+    public function test_mixed_option_names_are_rejected_on_create_and_full_update(): void
+    {
+        $changes = ['has_variations' => true, 'colors' => [
+            $this->optionRow('color', 'Grey', 'XXXL'),
+            $this->optionRow('attribute', '6 GB RAM', '41', 'Ram'),
+        ]];
+        $count = DB::table('products_data')->count();
+        $before = DB::table('product_variations')->where('product_id', $this->productId)->get()->toJson();
+        $this->postJson(route('vendor.products.store'), $this->payload($changes))
+            ->assertUnprocessable()->assertJsonValidationErrors('colors');
+        $this->assertSame($count, DB::table('products_data')->count());
+        $this->postJson(route('vendor.products.update', $this->productId), $this->payload($changes))
+            ->assertUnprocessable()->assertJsonValidationErrors('colors');
+        $this->assertSame($before, DB::table('product_variations')->where('product_id', $this->productId)->get()->toJson());
+    }
+
+    public function test_inline_variations_cannot_mix_sized_and_unsized_rows(): void
+    {
+        $before = DB::table('product_variations')->where('product_id', $this->productId)->get()->toJson();
+        $this->postJson(route('vendor.products.update-section', $this->productId), [
+            '_section' => 'variations', 'has_variations' => true,
+            'colors' => [$this->optionRow('color', 'Black', 'M'), $this->optionRow('color', 'White', 'Default')],
+        ])->assertUnprocessable()->assertJsonValidationErrors('colors');
+        $this->assertSame($before, DB::table('product_variations')->where('product_id', $this->productId)->get()->toJson());
+    }
+
+    public function test_consistent_custom_option_names_can_be_saved(): void
+    {
+        $this->postJson(route('vendor.products.update', $this->productId), $this->payload([
+            'has_variations' => true, 'colors' => [
+                $this->optionRow('attribute', '6 GB', 'Small', 'RAM'),
+                $this->optionRow('attribute', '8 GB', 'Large', 'RAM'),
+            ],
+        ]))->assertRedirect();
+        $rows = DB::table('product_variations')->where('product_id', $this->productId)->get();
+        $this->assertCount(2, $rows);
+        foreach ($rows as $row) {
+            $this->assertSame(['RAM', 'Size'], array_keys(json_decode($row->attributes, true)));
+        }
+    }
+
+    public function test_existing_inconsistent_options_block_other_section_saves_and_publication(): void
+    {
+        DB::table('product_variations')->where('id', $this->variationId)
+            ->update(['attributes' => json_encode(['Color' => 'Grey', 'Size' => 'M', '_color_code' => '#999999'])]);
+        DB::table('product_variations')->insert([
+            'product_id' => $this->productId, 'attributes' => json_encode(['Ram' => '6 GB', 'Size' => '41']),
+            'regular_price' => 100, 'price' => 100, 'stock_quantity' => 5,
+        ]);
+        $before = DB::table('products_data')->where('id', $this->productId)->value('name');
+        $this->postJson(route('vendor.products.update-section', $this->productId), [
+            '_section' => 'basic', 'name' => 'Should not save', 'status' => 'publish',
+        ])->assertUnprocessable()->assertJsonValidationErrors('colors');
+        $this->assertSame($before, DB::table('products_data')->where('id', $this->productId)->value('name'));
+        $failures = app(\App\Services\Catalog\ProductPublicationValidator::class)->failuresFor($this->productId);
+        $this->assertTrue(collect($failures)->contains(fn ($failure) => str_contains($failure, 'same option names')));
+    }
+
+
+    public function test_sale_flags_follow_effective_prices_on_add_update_and_section_saves(): void
+    {
+        foreach ([false, true] as $variable) {
+            $data = $this->payload(['sale_price' => 75]);
+            if ($variable) {
+                $color = $this->optionRow('color', 'Navy', 'M');
+                $color['sale_price_map'] = ['M' => 75];
+                $data = $this->payload(['has_variations' => true, 'colors' => [$color]]);
+            }
+            $this->postJson(route('vendor.products.store'), $data)->assertRedirect();
+            $created = DB::table('products_data')->orderByDesc('id')->first();
+            $this->assertTrue((bool) $created->on_sale);
+            foreach ([false, true] as $inline) {
+                $url = route($inline ? 'vendor.products.update-section' : 'vendor.products.update', $this->productId);
+                $this->postJson($url, $data + ($inline ? ['_section' => 'variations'] : []))->assertRedirect();
+                $this->assertTrue((bool) DB::table('products_data')->where('id', $this->productId)->value('on_sale'));
+                $this->assertSame(75.0, (float) DB::table('product_variations')->where('product_id', $this->productId)->value('price'));
+            }
+        }
+        $this->postJson(route('vendor.products.update', $this->productId), $this->payload(['sale_price' => 0]))->assertRedirect();
+        $this->assertFalse((bool) DB::table('products_data')->where('id', $this->productId)->value('on_sale'));
+        $this->assertSame(100.0, (float) DB::table('product_variations')->where('product_id', $this->productId)->value('price'));
+    }
+
+    public function test_variation_section_saves_and_preserves_product_discount(): void
+    {
+        foreach ([25, null, 0] as $discount) {
+            $data = ['_section' => 'variations'] + $this->payload();
+            if ($discount !== null) $data['discount_percentage'] = $discount;
+            $this->postJson(route('vendor.products.update-section', $this->productId), $data)->assertRedirect();
+            $expected = $discount ?? 25;
+            $p = DB::table('products_data')->where('id', $this->productId)->first();
+            $this->assertSame((float) $expected, (float) $p->discount_percentage);
+            $this->assertSame($expected > 0, (bool) $p->on_sale);
+            $this->assertSame(100.0 - $expected, (float) DB::table('product_variations')->where('product_id', $this->productId)->value('price'));
+        }
+    }
+
+    public function test_duplicate_choices_and_excessive_sale_prices_are_rejected_atomically(): void
+    {
+        $color = $this->optionRow('color', 'Navy', 'M');
+        $duplicate = $color;
+        $duplicate['color_code'] = '#123456';
+        $cases = [
+            [$this->payload(['sale_price' => 101]), 'sale_price'],
+            [$this->payload(['has_variations' => true, 'colors' => [$color, $duplicate]]), 'colors'],
+            [$this->payload(['has_variations' => true, 'colors' => [
+                $color + ['sale_price_map' => ['M' => 101]],
+            ]]), 'colors.0.sale_price_map.M'],
+            [$this->payload(['has_variations' => true, 'colors' => [
+                $color + ['sale_price' => 101],
+            ]]), 'colors.0.sale_price'],
+        ];
+        foreach ($cases as [$data, $field]) {
+            foreach (['vendor.products.store', 'vendor.products.update', 'vendor.products.update-section'] as $route) {
+                $before = DB::table('product_variations')->where('product_id', $this->productId)->get()->toJson();
+                $url = $route === 'vendor.products.store' ? route($route) : route($route, $this->productId);
+                $this->postJson($url, $data + ['_section' => 'variations'])
+                    ->assertUnprocessable()->assertJsonValidationErrors($field);
+                $this->assertSame($before, DB::table('product_variations')->where('product_id', $this->productId)->get()->toJson());
+            }
+        }
+    }
+
+    public function test_stock_state_is_consistent_and_preserves_backorders_and_disabled_rows(): void
+    {
+        foreach ([false, true] as $variable) {
+            foreach (['instock', 'onbackorder', 'outofstock'] as $state) {
+                $color = $this->optionRow('color', 'Navy', 'M');
+                $color['stock'] = ['M' => 0];
+                $color['stock_status_map'] = ['M' => $state];
+                $data = $variable ? $this->payload(['has_variations' => true, 'colors' => [$color]])
+                    : $this->payload(['stock_quantity' => 0, 'stock_status' => $state]);
+                $this->postJson(route('vendor.products.update-section', $this->productId),
+                    $data + ['_section' => 'variations'])->assertRedirect();
+                $expected = $state === 'instock' ? 'outofstock' : $state;
+                $this->assertSame($expected, DB::table('products_data')->where('id', $this->productId)->value('stock_status'));
+                $this->assertSame($expected, DB::table('product_variations')->where('product_id', $this->productId)->value('stock_status'));
+            }
+        }
+        $this->postJson(route('vendor.products.update', $this->productId),
+            $this->payload(['variation_status' => 'draft']))->assertRedirect();
+        $this->assertSame('outofstock', DB::table('products_data')->where('id', $this->productId)->value('stock_status'));
+    }
+
+    public function test_pricing_and_bulk_resynchronize_the_product_sale_flag(): void
+    {
+        DB::table('products_data')->where('id', $this->productId)->update(['on_sale' => true]);
+        $this->postJson(route('vendor.products.bulk-price'), [
+            'product_ids' => [$this->productId], 'action' => 'increase_price', 'value' => 10,
+        ])->assertOk();
+        $this->assertFalse((bool) DB::table('products_data')->where('id', $this->productId)->value('on_sale'));
+        $this->postJson(route('vendor.products.update-section', $this->productId), [
+            '_section' => 'pricing', 'discount_percentage' => 25,
+        ])->assertRedirect();
+        $this->assertTrue((bool) DB::table('products_data')->where('id', $this->productId)->value('on_sale'));
+        $this->assertSame(82.5, (float) DB::table('product_variations')->where('product_id', $this->productId)->value('price'));
+    }
+
 }

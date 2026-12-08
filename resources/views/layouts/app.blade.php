@@ -46,6 +46,7 @@
   $isAccountPage = request()->is(['account', 'account/*']);
   $isLoginPage = request()->routeIs('login');
   $catalogKeepAlive = !request()->is(['login', 'register', 'auth/*', 'logout', 'checkout', 'checkout/*', 'order-success/*', 'forgot-password', 'reset-password', 'email/*'])
+    && !request()->routeIs('vendor.products.preview', 'admin.products.preview')
     && !request()->has('tl_preview') && !request()->has('tl_solo')
     && !(request()->routeIs('home', 'shop') && count(request()->query()) > 0);
 @endphp
@@ -61,6 +62,7 @@
 @if($catalogKeepAlive)
 <meta name="catalog-session" content="{{ hash_hmac('sha256', (string) session()->token(), (string) config('app.key')) }}">
 <script>if (window === window.top) document.documentElement.classList.add('catalog-keep-alive');</script>
+<script src="{{ asset('js/product-image-loading.js') }}?v={{ filemtime(public_path('js/product-image-loading.js')) }}" defer></script>
 <script src="{{ asset('js/catalog-navigation.js') }}?v={{ filemtime(public_path('js/catalog-navigation.js')) }}" defer></script>
 @endif
 <meta name="robots" content="@yield('meta_robots', $storefrontNoIndex ? 'noindex,nofollow' : 'index,follow')">
@@ -506,7 +508,6 @@ button{cursor:pointer;font-family:inherit}
 .badge-stock-no{display:inline-block;background:#fff0f0;color:#e02020;font-size:12px;font-weight:600;padding:4px 12px;border-radius:50px;margin-bottom:18px}
 
 /* ── REVIEWS ── */
-.reviews-section{margin-top:56px;padding-top:40px;border-top:1px solid var(--c-light)}
 .reviews-header{display:flex;align-items:center;gap:20px;margin-bottom:28px;flex-wrap:wrap}
 .rating-big{font-size:48px;font-weight:800;line-height:1}
 .rating-stars-big{display:flex;gap:2px;font-size:22px;margin-bottom:4px}
@@ -1093,7 +1094,6 @@ footer{background:var(--c-dark);color:rgba(255,255,255,.6);padding:40px 24px;mar
   .pi-price-row,
   .pi-cart-row,
   .pi-coupon-row{min-width:0;max-width:100%}
-  .reviews-section{margin-top:36px;padding-top:28px}
   .coupon-card{min-width:200px}
 }
 
@@ -1271,7 +1271,7 @@ button.cart-button-pending:disabled{opacity:1!important;cursor:progress!importan
 <link rel="stylesheet" href="{{ asset('css/shop-product-card.css') }}?v={{ filemtime(public_path('css/shop-product-card.css')) }}">
 <link rel="stylesheet" href="{{ asset('css/product-card-sizing.css') }}?v={{ filemtime(public_path('css/product-card-sizing.css')) }}">
 <link rel="stylesheet" href="{{ asset('css/product-gallery.css') }}?v={{ filemtime(public_path('css/product-gallery.css')) }}">
-<link rel="stylesheet" href="{{ asset('css/storefront-header.css') }}?v={{ filemtime(public_path('css/storefront-header.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/storefront-header.css') }}?v={{ filemtime(public_path('css/storefront-header.css')) }}-4">
 <link rel="stylesheet" href="{{ asset('css/storefront-search.css') }}?v={{ filemtime(public_path('css/storefront-search.css')) }}">
 <link rel="stylesheet" href="{{ asset('css/page-loading.css') }}?v={{ filemtime(public_path('css/page-loading.css')) }}">
 <script src="{{ asset('js/storefront-header.js') }}?v={{ filemtime(public_path('js/storefront-header.js')) }}" defer></script>
@@ -1380,6 +1380,7 @@ button.cart-button-pending:disabled{opacity:1!important;cursor:progress!importan
               <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="11" height="11"><polyline points="6 9 12 15 18 9"/></svg>
             </button>
             <div class="nav-portal-dropdown">
+              <span class="nav-glass" aria-hidden="true"></span>
               <a href="{{ route('admin.dashboard') }}" class="nav-portal-item">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
                 Dashboard
@@ -1411,6 +1412,7 @@ button.cart-button-pending:disabled{opacity:1!important;cursor:progress!importan
             <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="11" height="11"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
           <div class="nav-portal-dropdown">
+              <span class="nav-glass" aria-hidden="true"></span>
             <a href="{{ route('vendor.dashboard') }}" class="nav-portal-item">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
               My Dashboard
@@ -1444,6 +1446,7 @@ button.cart-button-pending:disabled{opacity:1!important;cursor:progress!importan
             <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="11" height="11"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
           <div class="nav-portal-dropdown" style="right:0;left:auto">
+            <span class="nav-glass" aria-hidden="true"></span>
             <a href="{{ route('account.profile') }}" class="nav-portal-item">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
               {{ $headerProfileLabel }}
@@ -1594,8 +1597,6 @@ const initialStorefrontState = fetchStorefrontJson(@json(route('storefront.state
 (() => {
   const label = @json($headerNotificationsLabel);
   const unreadLabel = @json($headerIsArabic ? 'غير مقروء' : 'unread');
-  if (window.frameElement?.classList.contains('catalog-transient-frame')) return;
-
   const storageKey = @json('notifications:unread:' . auth()->id());
   let loading = false;
   let readVersion = 0;
@@ -1637,10 +1638,37 @@ const initialStorefrontState = fetchStorefrontJson(@json(route('storefront.state
     }
   }
 
+  // Keep the request in the outer document so navigating away from an embedded
+  // inbox cannot discard the confirmed badge update.
+  window.markStorefrontNotificationsRead = async (url, token, payload) => {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token },
+      body: JSON.stringify(payload),
+      keepalive: true,
+    });
+    if (!response.ok) throw new Error('Unable to mark notifications as read');
+    const { unread } = await response.json();
+    if (!Number.isInteger(unread) || unread < 0) throw new Error('Invalid unread count');
+    document.dispatchEvent(new CustomEvent('notifications:read', { detail: unread }));
+    return unread;
+  };
+
   refreshUnreadCount(true);
   document.addEventListener('notifications:read', event => {
     readVersion++;
     rememberUnreadCount(event.detail);
+  });
+  window.addEventListener('storage', event => {
+    if (event.storageArea !== sessionStorage || event.key !== storageKey
+        || event.newValue !== sessionStorage.getItem(storageKey)) return;
+    try {
+      const latest = JSON.parse(event.newValue);
+      if (!Number.isInteger(latest?.unread) || latest.unread < 0) return;
+      readVersion++;
+      snapshot = latest;
+      showUnreadCount(latest.unread);
+    } catch {}
   });
   window.addEventListener('pageshow', event => { if (event.persisted) refreshUnreadCount(); });
   document.addEventListener('catalog:shown', refreshUnreadCount);
@@ -1914,9 +1942,10 @@ function openAtcDrawer({ image, oldPrice, varLabel, items, count, cartTotal, row
 
   (items || []).slice().reverse().forEach(item => {
     const isNew = (rowId && item.rowId === rowId) || rowIds.includes(item.rowId);
-    const attrs = item.attrs && typeof item.attrs === 'object' ? Object.entries(item.attrs).filter(([key]) => !key.trim().startsWith('_')).map(([k,v]) => `${k}: ${v}`).join(', ') : (varLabel && isNew ? varLabel : '');
+    const attributeLabels = @json(\App\Support\StorefrontPresentation::attributeLabels($headerIsArabic));
+    const valueLabels = @json(\App\Support\StorefrontPresentation::valueLabels($headerIsArabic));
+    const attrs = item.attrs && typeof item.attrs === 'object' ? Object.entries(item.attrs).filter(([key]) => !key.trim().startsWith('_')).map(([k,v]) => `${attributeLabels[k.toLowerCase()] || k}: ${valueLabels[String(v).toLowerCase()] || v}`).join(' · ') : (varLabel && isNew ? varLabel : '');
     const metaParts = [];
-    if (item.sku) metaParts.push(STOREFRONT_COPY.sku + ': ' + item.sku);
     if (attrs) metaParts.push(attrs);
     if (item.qty > 1) metaParts.push(STOREFRONT_COPY.quantity + ': ' + item.qty);
 
@@ -2069,19 +2098,15 @@ function pcPickColor(pid, colorVal, btn) {
     showToast(STOREFRONT_COPY.unavailable, 'err');
     return;
   }
-  // Toggle off if same
-  if (card.dataset.selColor === colorVal) {
-    card.dataset.selColor = '';
-    card.dataset.selColorLabel = '';
-    btn.classList.remove('selected');
-  } else {
-    card.dataset.selColor = colorVal;
-    card.dataset.selColorLabel = btn.dataset.display || colorVal;
-    card.querySelectorAll('.pc-swatch').forEach(b => b.classList.remove('selected'));
-    btn.classList.add('selected');
-  }
+  if (card.dataset.selColor === colorVal) return;
+  card.dataset.selColor = colorVal;
+  card.dataset.selColorLabel = btn.dataset.display || colorVal;
+  card.querySelectorAll('.pc-swatch').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
   card.querySelectorAll('.pc-swatch').forEach(b => b.setAttribute('aria-pressed', card.dataset.selColor === b.dataset.color ? 'true' : 'false'));
   _pcUpdateColors(pid, card);
+  _pcUpdateSizes(pid, card);
+  _pcSelectInitialVariation(pid, card);
   _pcUpdateSizes(pid, card);
   _pcUpdatePrice(pid, card);
   _pcUpdateSummary(pid, card);
@@ -2101,14 +2126,10 @@ function pcPickSize(pid, sizeVal, btn) {
     showToast(STOREFRONT_COPY.unavailable, 'err');
     return;
   }
-  if (card.dataset.selSize === sizeVal) {
-    card.dataset.selSize = '';
-    btn.classList.remove('selected');
-  } else {
-    card.dataset.selSize = sizeVal;
-    card.querySelectorAll('.pc-size').forEach(b => b.classList.remove('selected'));
-    btn.classList.add('selected');
-  }
+  if (card.dataset.selSize === sizeVal) return;
+  card.dataset.selSize = sizeVal;
+  card.querySelectorAll('.pc-size').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
   _pcUpdateSizes(pid, card);
   _pcUpdatePrice(pid, card);
   _pcUpdateSummary(pid, card);
@@ -2233,7 +2254,9 @@ function _pcUpdatePrice(pid, source = null) {
     if (badge) {
       badge.hidden = !hasDiscount;
       const percent = hasDiscount ? Math.round(100 * (match.price - match.sale) / match.price) : 0;
-      badge.textContent = percent ? '-' + percent + '%' : card.dataset.saleLabel;
+      const label = document.createElement('bdi');
+      label.textContent = percent ? '-' + percent + '%' : card.dataset.saleLabel;
+      badge.replaceChildren(label);
     }
   }
 
@@ -2243,7 +2266,9 @@ function _pcUpdatePrice(pid, source = null) {
     const source = match?.img || selectedSwatch?.dataset.img || card.dataset.baseImg || img.dataset.fallback;
     if (img.dataset.requestedSrc !== source) {
       img.dataset.requestedSrc = source;
-      if (img.getAttribute('src') !== source) {
+      if (img.hasAttribute('data-photo-src')) {
+        img.dataset.photoSrc = source;
+      } else if (img.getAttribute('src') !== source) {
         img.setAttribute('data-photo-pending', '');
         img.src = source;
       }
@@ -2302,6 +2327,7 @@ function _pcInitializeVariations(root = document) {
       if (body) productCardBodyObserver.observe(body, { box: 'border-box' });
     }
   });
+  window.prepareProductImages?.(scope);
 }
 
 if (document.readyState === 'loading') {
@@ -2344,7 +2370,7 @@ function setWishlistButtonState(btn, wished) {
   btn.title = wished ? STOREFRONT_COPY.removeWishlist : STOREFRONT_COPY.addWishlist;
   btn.setAttribute('aria-label', btn.title);
   btn.setAttribute('aria-pressed', String(wished));
-  btn.textContent = wished ? '♥' : '♡';
+  if (!btn.querySelector('[data-wishlist-icon]')) btn.textContent = wished ? '♥' : '♡';
 }
 
 function updateWishlistBadge(count) {
@@ -2471,7 +2497,7 @@ refreshWishlistState(true);
     const shapes = document.createElement('div');
     shapes.className = 'nav-shell-shapes nav-shell-shapes--' + kind;
     shapes.setAttribute('aria-hidden', 'true');
-    for (let i = 0; i < (kind === 'home' || kind === 'shop' ? 4 : 3); i++) {
+    for (let i = 0; i < (kind === 'home' || kind === 'shop' ? 5 : 3); i++) {
       const block = document.createElement('div');
       block.className = 'nav-shell-block';
       shapes.appendChild(block);

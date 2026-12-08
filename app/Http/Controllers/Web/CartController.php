@@ -263,6 +263,12 @@ class CartController extends Controller
 
         $regularPrice = (float) ($variation->regular_price ?? 0);
         $price = PricingService::effectiveVariationPrice($variation, $product);
+        if (! PricingService::hasPayablePrice($variation, $product)) {
+            return ['success' => false, 'message' => $this->localized(
+                'The selected product variation does not have a valid price.',
+                'الاختيار ده سعره مش متاح حاليًا. تواصل مع المتجر.')];
+        }
+
 
         $resolvedVariationId = (int) $variation->id;
         $rowId = md5($product->id . '_' . $resolvedVariationId);

@@ -112,7 +112,7 @@
         <td><strong>#{{ $order->id }}</strong></td>
         <td>{{ \App\Support\StorefrontDate::format($order->date_created, false) }}</td>
         <td><span class="status-badge status-{{ $order->status }}">{{ $isAr ? ($statusLabelsAr[$order->status] ?? app(\App\Services\OrderStatusService::class)->label($order->status)) : app(\App\Services\OrderStatusService::class)->label($order->status) }}</span></td>
-        <td>{{ $order->payment_method_title }}@if($canPay($order))<br><small>{{ $isAr ? 'في انتظار الدفع' : 'Awaiting payment' }}</small>@endif</td>
+        <td>{{ \App\Support\StorefrontPresentation::paymentMethod($order->payment_method, $order->payment_method_title, $isAr) }}@if($canPay($order))<br><small>{{ $isAr ? 'في انتظار الدفع' : 'Awaiting payment' }}</small>@endif</td>
         <td><strong>{{ number_format($order->final_total, 2) }} EGP</strong></td>
         <td><a href="{{ route('account.order', $order->id) }}{{ $canPay($order) ? '#order-payment' : '' }}" class="btn btn-outline" style="font-size:12px;padding:6px 14px">{{ $canPay($order) ? $completePayment : ($isAr ? 'شوف' : 'View') }}</a></td>
       </tr>
@@ -145,7 +145,7 @@
       <div class="order-mobile-details">
         <div>
           <span class="order-mobile-label">{{ $isAr ? 'الدفع' : 'Payment' }}</span>
-          <span class="order-mobile-value">{{ $order->payment_method_title }}@if($canPay($order))<br><small>{{ $isAr ? 'في انتظار الدفع' : 'Awaiting payment' }}</small>@endif</span>
+          <span class="order-mobile-value">{{ \App\Support\StorefrontPresentation::paymentMethod($order->payment_method, $order->payment_method_title, $isAr) }}@if($canPay($order))<br><small>{{ $isAr ? 'في انتظار الدفع' : 'Awaiting payment' }}</small>@endif</span>
         </div>
         <div>
           <span class="order-mobile-label">{{ $isAr ? 'الإجمالي' : 'Total' }}</span>

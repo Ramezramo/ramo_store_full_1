@@ -11,6 +11,12 @@ class PricingService
      * live price, then apply the product-level percentage discount only when the
      * live price is not already below the regular price.
      */
+    public static function hasPayablePrice(object $variation, object $product): bool
+    {
+        $price = self::effectiveVariationPrice($variation, $product);
+        return is_finite($price) && $price >= 0.01;
+    }
+
     public static function effectiveVariationPrice(object $variation, object $product): float
     {
         $regularPrice = (float) ($variation->regular_price ?? 0);

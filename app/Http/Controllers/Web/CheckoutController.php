@@ -368,6 +368,12 @@ class CheckoutController extends Controller
                     }
 
                     $livePrice = PricingService::effectiveVariationPrice($variation, $product);
+                    if (! PricingService::hasPayablePrice($variation, $product)) {
+                        throw new \RuntimeException($this->localized(
+                            'The selected product variation does not have a valid price.',
+                            'الاختيار ده سعره مش متاح حاليًا. تواصل مع المتجر.'));
+                    }
+
 
                     $variationAttributes = json_decode($variation->attributes ?? '[]', true)
                         ?? json_decode(stripslashes($variation->attributes ?? '[]'), true)

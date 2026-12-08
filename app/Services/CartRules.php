@@ -31,6 +31,9 @@ class CartRules
             || $variation->status !== 'publish' || $variation->stock_status !== 'instock') {
             return 'This product variation is no longer available.';
         }
+        if (! PricingService::hasPayablePrice($variation, $product)) {
+            return 'The selected product variation does not have a valid price.';
+        }
         $minimum = max(1, (int) ($product->minimum_order_qty ?? 1));
         $maximum = max(0, (int) $variation->stock_quantity);
         if ((int) ($product->max_orders_per_person ?? 0) > 0) {

@@ -288,7 +288,8 @@
                 </label>
               </div>
               <span id="location-mode-note" class="ck-location-mode-note">{{ $hasSavedLocation ? $checkoutText['manualReady'] : $checkoutText['placePin'] }}</span>
-              <div class="ck-map-shell">
+              <button type="button" class="ck-map-toggle" aria-expanded="true" aria-controls="checkout-map-shell" hidden>{{ $isAr ? 'تغيير المكان على الخريطة' : 'Change location on map' }}</button>
+              <div class="ck-map-shell" id="checkout-map-shell">
                 <div id="checkout-map" class="ck-map-canvas" aria-label="{{ $isAr ? 'خريطة مكان التوصيل التفاعلية' : 'Interactive delivery location map' }}"></div>
                 <div id="checkout-map-placeholder" class="ck-map-placeholder">
                   <div class="ck-map-placeholder-inner">
@@ -407,6 +408,82 @@
           @error('payment_timing')<span class="err">{{ $message }}</span>@enderror
         </div>
 
+        {{-- ORDER SUMMARY --}}
+        <div class="ck-summary" aria-labelledby="checkout-summary-title">
+          <div class="ck-summary-header">
+            <div class="ck-summary-heading">
+              <h3 class="ck-title" id="checkout-summary-title">{{ $isAr ? 'ملخص الطلب' : 'Order Summary' }}</h3>
+              <p class="ck-summary-caption">{{ $isAr ? 'راجع التفاصيل قبل تأكيد الطلب' : 'Review the details before placing your order' }}</p>
+            </div>
+            <span class="ck-summary-count">{{ count($cart) }} {{ $isAr ? (count($cart) === 1 ? 'منتج' : 'منتجات') : (count($cart) === 1 ? 'item' : 'items') }}</span>
+          </div>
+          <div class="ck-items">
+            @foreach($cart as $item)
+            <div class="ck-item">
+              <div class="ck-item-img">
+                @if($item['image'])
+                  <img src="{{ $item['image'] }}" alt="{{ $item['name'] }}">
+                @else
+                  <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center">👕</div>
+                @endif
+                <span class="ck-item-qty">{{ $item['qty'] }}</span>
+              </div>
+              <div class="ck-item-details">
+                <div class="ck-item-name">{{ Str::limit($item['name'], 35) }}</div>
+                @if(!empty($item['sku']))
+                  <div class="ck-item-sku">{{ $isAr ? 'الكود:' : 'SKU:' }} {{ $item['sku'] }}</div>
+                @endif
+                @if(!empty($item['attrs']))
+                  <div class="ck-item-attrs">
+                    @foreach(\App\Support\ProductAttributes::visible($item['attrs'] ?? []) as $k => $v)
+                      <span>{{ \App\Support\StorefrontPresentation::attributeLabel((string) $k, $isAr) }}: <strong>{{ \App\Support\StorefrontPresentation::attributeValue((string) $v, $isAr) }}</strong></span>
+                    @endforeach
+                  </div>
+                @endif
+              </div>
+              <div class="ck-item-price-wrap">
+                <span class="ck-item-price-label">{{ $isAr ? 'إجمالي المنتج' : 'Item total' }}</span>
+                <div class="ck-item-price">{{ number_format($item['price'] * $item['qty'], 2) }} EGP</div>
+              </div>
+            </div>
+            @endforeach
+          </div>
+          <section class="ck-review-details" aria-labelledby="checkout-review-delivery">
+            <div class="ck-review-heading">
+              <h4 id="checkout-review-delivery">{{ $isAr ? 'بيانات التوصيل' : 'Delivery details' }}</h4>
+              <button type="button" class="ck-review-edit" data-checkout-step="0">{{ $isAr ? 'تعديل' : 'Edit' }}</button>
+            </div>
+            <p data-review-contact></p>
+            <p data-review-address></p>
+            <p data-review-phone dir="ltr"></p>
+            <div class="ck-review-heading">
+              <h4>{{ $isAr ? 'طريقة الدفع' : 'Payment method' }}</h4>
+              <button type="button" class="ck-review-edit" data-checkout-step="1">{{ $isAr ? 'تعديل' : 'Edit' }}</button>
+            </div>
+            <p data-review-payment></p>
+          </section>
+          <div class="ck-totals">
+            <div class="summary-row"><span>{{ $isAr ? 'الإجمالي الفرعي' : 'Subtotal' }}</span><span>{{ number_format($subtotal, 2) }} EGP</span></div>
+            @if($coupon && $discount > 0)
+              <div class="summary-row discount-row"><span>{{ $isAr ? 'كود خصم' : 'Coupon' }} ({{ $coupon['code'] }})</span><span>−{{ number_format($discount, 2) }} EGP</span></div>
+            @elseif($coupon && !empty($coupon['free_shipping']))
+              <div class="summary-row discount-row"><span>{{ $isAr ? 'ميزة الكوبون' : 'Coupon benefit' }} ({{ $coupon['code'] }})</span><span>{{ $isAr ? 'توصيل مجاني' : 'Free shipping' }}</span></div>
+            @endif
+            <div class="summary-row"><span>{{ $isAr ? 'التوصيل المتوقع' : 'Estimated Delivery' }}</span><span>{{ $isAr ? 'من يومين لـ 4 أيام' : '2–4 days' }}</span></div>
+            <div class="summary-row free-shipping-row"><span>{{ $isAr ? 'الشحن' : 'Shipping' }}</span><span>{{ $shippingFee > 0 ? number_format($shippingFee, 2) . ' EGP' : ($isAr ? 'مجاني' : 'Free') }}</span></div>
+            <div class="summary-row cod-fee-row" id="cod-fee-summary-row" data-cod-fee-row {{ $codFee > 0 ? '' : 'hidden' }}>
+              <span>{{ $isAr ? 'رسوم الدفع عند الاستلام' : 'Cash on Delivery fee' }}</span>
+              <span id="cod-fee-summary-value">{{ number_format($codFee, 2) }} EGP</span>
+            </div>
+            @if($totalTax > 0)
+              <div class="summary-row"><span>{{ $isAr ? 'الضريبة' : 'Tax' }}</span><span>{{ number_format($totalTax, 2) }} EGP</span></div>
+            @endif
+            <div class="summary-divider"></div>
+            <div class="summary-row total-row"><span>{{ $isAr ? 'الإجمالي النهائي' : 'Final total' }}</span><span id="checkout-total-value" data-base-total="{{ $baseTotal }}">{{ number_format($total, 2) }} EGP</span></div>
+            <p class="total-note">{{ $isAr ? 'الشحن ورسوم الدفع عند الاستلام محسوبين حسب اختيارك.' : 'Shipping and Cash on Delivery fees reflect your selected options.' }}</p>
+          </div>
+        </div>
+
         {{-- ORDER NOTES --}}
         <div class="ck-section">
           <div class="form-group">
@@ -430,68 +507,6 @@
           @endif
         </p>
       </form>
-    </div>
-
-    {{-- ORDER SUMMARY --}}
-    <div class="ck-summary" aria-labelledby="checkout-summary-title">
-      <div class="ck-summary-header">
-        <div class="ck-summary-heading">
-          <h3 class="ck-title" id="checkout-summary-title">{{ $isAr ? 'ملخص الطلب' : 'Order Summary' }}</h3>
-          <p class="ck-summary-caption">{{ $isAr ? 'راجع التفاصيل قبل تأكيد الطلب' : 'Review the details before placing your order' }}</p>
-        </div>
-        <span class="ck-summary-count">{{ count($cart) }} {{ $isAr ? (count($cart) === 1 ? 'منتج' : 'منتجات') : (count($cart) === 1 ? 'item' : 'items') }}</span>
-      </div>
-      <div class="ck-items">
-        @foreach($cart as $item)
-        <div class="ck-item">
-          <div class="ck-item-img">
-            @if($item['image'])
-              <img src="{{ $item['image'] }}" alt="{{ $item['name'] }}">
-            @else
-              <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center">👕</div>
-            @endif
-            <span class="ck-item-qty">{{ $item['qty'] }}</span>
-          </div>
-          <div class="ck-item-details">
-            <div class="ck-item-name">{{ Str::limit($item['name'], 35) }}</div>
-            @if(!empty($item['sku']))
-              <div class="ck-item-sku">{{ $isAr ? 'الكود:' : 'SKU:' }} {{ $item['sku'] }}</div>
-            @endif
-            @if(!empty($item['attrs']))
-              <div class="ck-item-attrs">
-                @foreach(\App\Support\ProductAttributes::visible($item['attrs'] ?? []) as $k => $v)
-                  <span>{{ $k }}: <strong>{{ $v }}</strong></span>
-                @endforeach
-              </div>
-            @endif
-          </div>
-          <div class="ck-item-price-wrap">
-            <span class="ck-item-price-label">{{ $isAr ? 'إجمالي المنتج' : 'Item total' }}</span>
-            <div class="ck-item-price">{{ number_format($item['price'] * $item['qty'], 2) }} EGP</div>
-          </div>
-        </div>
-        @endforeach
-      </div>
-      <div class="ck-totals">
-        <div class="summary-row"><span>{{ $isAr ? 'الإجمالي الفرعي' : 'Subtotal' }}</span><span>{{ number_format($subtotal, 2) }} EGP</span></div>
-        @if($coupon && $discount > 0)
-          <div class="summary-row discount-row"><span>{{ $isAr ? 'كود خصم' : 'Coupon' }} ({{ $coupon['code'] }})</span><span>−{{ number_format($discount, 2) }} EGP</span></div>
-        @elseif($coupon && !empty($coupon['free_shipping']))
-          <div class="summary-row discount-row"><span>{{ $isAr ? 'ميزة الكوبون' : 'Coupon benefit' }} ({{ $coupon['code'] }})</span><span>{{ $isAr ? 'توصيل مجاني' : 'Free shipping' }}</span></div>
-        @endif
-        <div class="summary-row"><span>{{ $isAr ? 'التوصيل المتوقع' : 'Estimated Delivery' }}</span><span>{{ $isAr ? 'من يومين لـ 4 أيام' : '2–4 days' }}</span></div>
-        <div class="summary-row free-shipping-row"><span>{{ $isAr ? 'الشحن' : 'Shipping' }}</span><span>{{ $shippingFee > 0 ? number_format($shippingFee, 2) . ' EGP' : ($isAr ? 'مجاني' : 'Free') }}</span></div>
-        <div class="summary-row cod-fee-row" id="cod-fee-summary-row" data-cod-fee-row {{ $codFee > 0 ? '' : 'hidden' }}>
-          <span>{{ $isAr ? 'رسوم الدفع عند الاستلام' : 'Cash on Delivery fee' }}</span>
-          <span id="cod-fee-summary-value">{{ number_format($codFee, 2) }} EGP</span>
-        </div>
-        @if($totalTax > 0)
-          <div class="summary-row"><span>{{ $isAr ? 'الضريبة' : 'Tax' }}</span><span>{{ number_format($totalTax, 2) }} EGP</span></div>
-        @endif
-        <div class="summary-divider"></div>
-        <div class="summary-row total-row"><span>{{ $isAr ? 'الإجمالي النهائي' : 'Final total' }}</span><span id="checkout-total-value" data-base-total="{{ $baseTotal }}">{{ number_format($total, 2) }} EGP</span></div>
-        <p class="total-note">{{ $isAr ? 'الشحن ورسوم الدفع عند الاستلام محسوبين حسب اختيارك.' : 'Shipping and Cash on Delivery fees reflect your selected options.' }}</p>
-      </div>
     </div>
 
   </div>
@@ -702,6 +717,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (latitudeInput) latitudeInput.value = lat ?? '';
     if (longitudeInput) longitudeInput.value = lng ?? '';
     updateLocationNote();
+    checkoutForm.dispatchEvent(new Event('checkout:location-change'));
   };
   const norm = (v) => (v || '').toString().trim().toLowerCase();
   const matchGovernorate = (value) => {

@@ -760,6 +760,10 @@ body.shop-filter-open{overflow:hidden}
 
 @push('scripts')
 <script>
+@php
+  $shopCacheScope = hash('sha256', (string) config('database.connections.'.config('database.default').'.database'));
+@endphp
+const shopCacheScope = @json($shopCacheScope);
 const shopRtl = @json($shopRtl);
 const shopI18n = @json($shopJsCopy);
 
@@ -985,7 +989,7 @@ document.addEventListener('keydown', function (event) {
     if (!replace) loader.style.display = 'block';
 
     try {
-      const cacheKey = 'ramo-shop-products-v3:' + (shopRtl ? 'ar:' : 'en:') + buildUrl(page);
+      const cacheKey = 'ramo-shop-products-v6:' + shopCacheScope + ':' + (shopRtl ? 'ar:' : 'en:') + buildUrl(page);
       let data = null;
       let dataSavedAt = Date.now();
       if (!forceRefresh) {
@@ -1012,11 +1016,14 @@ document.addEventListener('keydown', function (event) {
         _pcInitializeVariations(batch.content);
       }
       if (replace) {
+        window.releaseProductImages?.(grid);
         grid.replaceChildren(batch.content);
         if (emptyState) emptyState.style.display = data.html ? 'none' : 'block';
       } else {
         grid.append(batch.content);
       }
+
+      window.prepareProductImages?.(grid);
 
       if (data.html && typeof refreshWishlistState === 'function') {
         refreshWishlistState();

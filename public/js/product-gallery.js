@@ -119,7 +119,7 @@
       refresh();
     }
     selected = url;
-    large.classList.remove('is-zoomed');
+    setZoom(1);
     sync();
     load(url);
     if (manual) root.dispatchEvent(new CustomEvent('gallery:select', { detail: { url } }));
@@ -171,8 +171,50 @@
   });
   dialog.querySelector('.gallery-lightbox-close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
-  dialog.addEventListener('close', () => { large.classList.remove('is-zoomed'); opener?.focus({ preventScroll: true }); });
-  large.addEventListener('click', () => large.classList.toggle('is-zoomed'));
+  dialog.addEventListener('close', () => { setZoom(1); opener?.focus({ preventScroll: true }); });
+  const viewport = document.createElement('div');
+  viewport.style.cssText = 'overflow:hidden;min-height:0;touch-action:pinch-zoom';
+  large.before(viewport);
+  viewport.append(large);
+  large.style.touchAction = 'pinch-zoom';
+  let zoom = 1;
+  let offsetX = 0, offsetY = 0;
+  large.style.transformOrigin = '0 0';
+  function setZoom(value, clientX, clientY) {
+    const next = Math.max(1, Math.min(4, value));
+    const rect = viewport.getBoundingClientRect();
+    const x = clientX === undefined ? rect.width / 2 : clientX - rect.left;
+    const y = clientY === undefined ? rect.height / 2 : clientY - rect.top;
+    const ratio = next / zoom;
+    offsetX = Math.max(rect.width * (1 - next), Math.min(0, x - (x - offsetX) * ratio));
+    offsetY = Math.max(rect.height * (1 - next), Math.min(0, y - (y - offsetY) * ratio));
+    zoom = next;
+    large.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${zoom})`;
+    large.style.cursor = zoom > 1 ? 'zoom-out' : 'zoom-in';
+  }
+  viewport.addEventListener('wheel', event => {
+    event.preventDefault();
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+    setZoom(zoom * Math.exp(-event.deltaY * unit * 0.002), event.clientX, event.clientY);
+  }, { passive: false });
+
+  let drag;
+  large.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'touch') {
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, zoom };
+    }
+  });
+  large.addEventListener('pointermove', event => {
+    if (drag?.id !== event.pointerId) return;
+    const dy = drag.y - event.clientY;
+    if (Math.abs(dy) > Math.max(8, Math.abs(event.clientX - drag.x))) {
+      large.dataset.swiped = '1';
+      setZoom(drag.zoom * Math.exp(dy * 0.008), drag.x, drag.y);
+    }
+  });
+  large.addEventListener('pointerup', () => { drag = null; });
+  large.addEventListener('pointercancel', () => { drag = null; delete large.dataset.swiped; });
+  large.addEventListener('click', event => setZoom(zoom > 1 ? 1 : 2, event.clientX, event.clientY));
   new MutationObserver(refresh).observe(strip, { childList: true });
   new ResizeObserver(([entry]) => { strip.style.maxHeight = `${entry.contentRect.height}px`; }).observe(root.querySelector('.gallery-main'));
   refresh();

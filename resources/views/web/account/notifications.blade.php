@@ -16,6 +16,10 @@
     'pending_verification' => 'في انتظار المراجعة', 'confirmed' => 'اتأكد',
     'rejected' => 'اترَفض', 'expired' => 'انتهت مهلة الدفع', 'refunded' => 'تم استرداد المبلغ', 'failed' => 'فشل',
   ];
+  $visibleNotificationIds = [
+      'order_notification_ids' => $notifications->filter(fn ($notification) => $notification->event !== 'vendor_application' && !$notification->read_at)->pluck('id')->values(),
+      'vendor_notification_ids' => $notifications->filter(fn ($notification) => $notification->event === 'vendor_application' && !$notification->read_at)->pluck('id')->values(),
+  ];
 @endphp
 
 @push('styles')
@@ -79,7 +83,7 @@
               ? \Illuminate\Support\Carbon::parse($notification->created_at)->setTimezone('Africa/Cairo')->locale($isAr ? 'ar' : 'en')
               : null;
         @endphp
-        <li>
+        <li data-notification-id="{{ $notification->id }}" data-notification-type="{{ $isVendor ? 'vendor' : 'order' }}">
           <form action="{{ route($isVendor ? 'account.notifications.vendor.open' : 'account.notifications.open', $notification->id) }}" method="POST">
             @csrf
             <button type="submit" class="order-inbox-row{{ $notification->read_at ? '' : ' is-unread' }}">
@@ -127,48 +131,60 @@
   const catalogFrame = frame?.matches('.catalog-transient-frame') ? frame : null;
   if (!form) return;
 
-  const parentDocument = catalogFrame ? window.parent.document : null;
-  let shouldMark = @json($unread > 0);
-  let marking = false;
-  let wasShown = !catalogFrame || catalogFrame.dataset.ready === '1';
-  if (!wasShown) {
-    const observer = new MutationObserver(() => {
-      if (catalogFrame.dataset.ready !== '1') return;
-      wasShown = true;
-      observer.disconnect();
-    });
-    observer.observe(catalogFrame, { attributes: true, attributeFilter: ['data-ready'] });
-    window.addEventListener('pagehide', () => observer.disconnect(), { once: true });
-  }
+  let pending = false;
+  let seen = false;
+  const visibleIds = @json($visibleNotificationIds);
 
-  async function markOnExit() {
-    if (!shouldMark || marking || (!wasShown && catalogFrame?.dataset.ready !== '1')) return;
-    marking = true;
-    try {
-      const response = await fetch(form.action, {
-        method: 'POST',
-        body: new FormData(form),
-        headers: { Accept: 'application/json' },
-        keepalive: true,
-      });
-      if (!response.ok) return;
-      const { unread } = await response.json();
-      shouldMark = unread > 0;
-      form.hidden = unread === 0;
-      document.querySelectorAll('.order-inbox-row.is-unread').forEach(row => row.classList.remove('is-unread'));
-      document.querySelectorAll('.order-inbox-new').forEach(label => label.remove());
-      for (const target of [document, parentDocument]) {
-        target?.dispatchEvent(new CustomEvent('notifications:read', { detail: unread }));
-      }
-    } catch {
-      // The next visit can still show any notifications the server did not mark.
-    } finally {
-      marking = false;
+  function publishRead(unread) {
+    document.dispatchEvent(new CustomEvent('notifications:read', { detail: unread }));
+    if (catalogFrame) {
+      window.parent.document.dispatchEvent(new CustomEvent('notifications:read', { detail: unread }));
     }
   }
 
-  window.addEventListener('pagehide', markOnExit);
-  document.addEventListener('catalog:leaving', markOnExit);
+  async function markRead(all = false) {
+    if (pending || document.hidden || (!all && seen)) return;
+    if (catalogFrame && catalogFrame.dataset.ready !== '1') return;
+    pending = true;
+    const button = form.querySelector('button');
+    button.disabled = true;
+    try {
+      const payload = all ? {} : { visible_only: true, ...visibleIds };
+      const owner = catalogFrame && window.parent.markStorefrontNotificationsRead ? window.parent : window;
+      const unread = await owner.markStorefrontNotificationsRead(form.action, form.querySelector('[name="_token"]').value, payload);
+      seen = true;
+      form.hidden = unread === 0;
+      document.querySelectorAll('.order-inbox-row.is-unread').forEach(row => row.classList.remove('is-unread'));
+      document.querySelectorAll('.order-inbox-new').forEach(label => label.remove());
+      publishRead(unread);
+    } catch {
+      // Leave the manual action available when the server could not confirm a read.
+      form.hidden = false;
+    } finally {
+      pending = false;
+      button.disabled = false;
+    }
+  }
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    markRead(true);
+  });
+  const markVisible = () => markRead();
+  if (catalogFrame && catalogFrame.dataset.ready !== '1') {
+    const observer = new MutationObserver(() => {
+      if (catalogFrame.dataset.ready !== '1') return;
+      observer.disconnect();
+      markVisible();
+    });
+    observer.observe(catalogFrame, { attributes: true, attributeFilter: ['data-ready'] });
+    window.addEventListener('pagehide', () => observer.disconnect(), { once: true });
+  } else {
+    markVisible();
+  }
+  document.addEventListener('visibilitychange', markVisible);
+  window.addEventListener('pageshow', markVisible);
+  window.addEventListener('online', markVisible);
 })();
 </script>
 @endpush

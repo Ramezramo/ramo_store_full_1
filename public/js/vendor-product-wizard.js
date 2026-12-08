@@ -100,6 +100,7 @@
     next.hidden = index === last;
     next.textContent = returnToReview ? 'Return to review' : 'Next';
     save.hidden = index !== last;
+    form.querySelector('[data-wizard-preview]').hidden = index !== last;
 
     if (thumbnailUrl) {
       URL.revokeObjectURL(thumbnailUrl);

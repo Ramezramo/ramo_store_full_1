@@ -1,0 +1,79 @@
+.ve { min-width:0; margin:0; padding:0; border:0; color:var(--dark); font-size:13px; line-height:1.45; container-type:inline-size }
+.ve [hidden] { display:none!important }
+.ve * { min-width:0; box-sizing:border-box; overflow-wrap:anywhere }
+.ve-title { padding:0; margin:0 0 10px; font-size:16px; font-weight:750 }
+.ve label,.ve-caption,.ve-final>span { display:block; font-size:12px; font-weight:650; color:#374151 }
+.ve :is(input:not([type=checkbox],[type=hidden],[type=file]),select,textarea) { display:block; width:100%; margin:5px 0 0; border:1px solid #d3d8df; border-radius:8px; background:white; padding:9px 10px; min-height:40px; font:inherit; font-size:14px; font-weight:450; color:var(--dark) }
+.ve button,.ve-file { border:1px solid #d6dce2; border-radius:8px; background:#fff; padding:7px 11px; min-height:36px; font:inherit; font-size:12px; font-weight:650; color:#374151; cursor:pointer }
+.ve button:hover,.ve button[aria-pressed=true],.ve-file:hover { background:#fff3eb; border-color:#f59b68; color:#9a3412 }
+.ve button:disabled { opacity:.55; cursor:default }
+.ve :is(button,input,textarea,select,summary):focus-visible,.ve-file:focus-within { outline:2px solid #da5419; outline-offset:2px }
+.ve-setup,.ve-head,.ve-actions,.ve-identity,.ve-presets,.ve-entry,.ve-thumbs { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+.ve-setup { align-items:end; gap:12px 18px }
+.ve-setup>label:not(.ve-check) { flex:1 1 145px; max-width:270px }
+.ve .ve-check { display:flex; align-items:center; gap:9px; min-height:40px; cursor:pointer; font-size:13px }
+.ve-check input { width:17px; height:17px; accent-color:var(--orange) }
+.ve-note,.ve-error,.ve [data-total] { color:#596371; font-size:12px; margin:7px 0; line-height:1.5 }
+.ve .ve-error { color:#ad281f; font-weight:600 }
+.ve [data-warning]:not([hidden]) { padding:10px 12px; background:#fff4ef; border-radius:8px }
+.ve .color-row { background:#fff; margin:15px 0; padding:16px 18px; border:1px solid #dfe3e8; border-radius:13px; scroll-margin-block:90px }
+.ve-head { justify-content:space-between; margin-bottom:12px; font-size:15px }
+.ve-head strong { flex:1 }
+.ve [data-remove-group],.ve [data-remove-size] { border-color:transparent; color:#ae362c; padding:5px 8px }
+.ve-identity { gap:12px; align-items:flex-end }
+.ve-identity label:last-child { flex:1 }
+.ve .ve-identity input[type=color] { width:56px; height:40px; padding:3px; cursor:pointer }
+.ve input[type=color]::-webkit-color-swatch { border:0; border-radius:4px }
+.ve-caption { margin:16px 0 7px; font-size:13px }
+.ve-presets button { min-width:38px }
+.ve [data-preset="S, M, L"] { color:#983815; background:#fff4ec; border-color:#f9c8ac }
+.ve .ve-entry input { flex:1; margin:0 }
+.ve-entry { margin-top:9px }
+.ve-entry button { min-height:40px }
+.ve [data-fill] { margin:0 0 10px }
+.ve [data-undo] { color:#973308 }
+.ve-line,.ve-advanced { display:grid; gap:10px; align-items:end; grid-template-columns:minmax(65px,.7fr) 1.4fr 1fr 1.2fr 36px; padding:10px 0; border-top:1px solid #e9ebef }
+.ve-line:has(.ve-size[hidden]) { grid-template-columns:1.4fr 1fr 1.2fr }
+.ve-final { align-self:center; font-variant-numeric:tabular-nums }
+.ve-final strong,.ve-final small { display:block }
+.ve-final strong { margin-top:4px; color:#136348; font-size:14px }
+.ve-final small { color:#9a3412; font-size:11px }
+.ve-line p { grid-column:1/-1; margin:0 }
+.ve button[data-remove-size] { font-size:20px; padding:2px; min-height:40px }
+.ve-advanced { grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:12px }
+.ve-advanced strong { grid-column:1/-1 }
+.ve-more { border-top:1px solid #e9ebef; padding:12px 0 }
+.ve-more summary { cursor:pointer; font-size:13px; font-weight:650 }
+.ve-more summary span { margin-inline-start:6px; font-size:12px; font-weight:400; color:#596371 }
+.ve-more[open] summary { margin-bottom:12px }
+.ve .ve-file { display:inline-flex; margin:8px 0; position:relative; overflow:hidden }
+.ve-file input { position:absolute; inset:0; opacity:0; cursor:pointer }
+.ve-thumbs>div { position:relative }
+.ve-thumbs img { display:block; width:78px; height:78px; object-fit:cover; border-radius:8px }
+.ve-thumbs button { position:absolute; top:2px; right:2px; padding:2px; min-height:26px; width:26px }
+.ve button.ve-primary { color:#fff; background:#222833; border-color:#222833; padding:10px 14px; font-size:13px }
+.ve button.ve-primary:hover { background:#393f49 }
+.ve [data-duplicate] { color:#953710; border-color:#f3cbb5 }
+.ve [data-total] { margin-inline-start:auto; font-weight:650 }
+.ve [aria-invalid=true] { border-color:#bc372a!important }
+@container (max-width:560px) {
+  .ve .color-row { padding:12px }
+  .ve .ve-setup { gap:4px 12px }
+  .ve :is(input:not([type=checkbox],[type=hidden],[type=file]),select,textarea) { font-size:16px; min-height:44px; padding:8px }
+  .ve button { min-height:42px }
+  .ve-presets { gap:6px }
+  .ve .ve-line,.ve .ve-advanced,.ve .ve-line:has(.ve-size[hidden]) { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+  .ve .ve-line .ve-size { grid-column:1; grid-row:1 }
+  .ve .ve-line [data-remove-size] { grid-column:2; grid-row:1; justify-self:end; width:44px }
+  .ve .ve-final { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:3px 8px; align-items:baseline }
+  .ve-final strong { margin:0 }
+  .ve-more summary span { display:block; margin:3px 0 0 17px }
+  .ve [data-total] { margin-inline-start:0 }
+  .ve .ve-entry input { flex-basis:130px }
+}
+.ve-help { margin:0 0 14px; font-size:13px }
+.ve-help summary { cursor:pointer; color:#9a3913; font-weight:650 }
+.ve-help ol { margin-top:8px; padding:12px 16px 12px 32px; border-radius:9px; background:#fff6ef; line-height:1.55 }
+.ve-help li+li { margin-top:6px }
+.ve [data-review-name] { color:#95400f }
+.ve input,.ve button,.ve summary,#section-pricing { scroll-margin-block:110px 150px }

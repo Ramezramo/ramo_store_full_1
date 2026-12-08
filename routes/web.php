@@ -276,3 +276,6 @@ Route::prefix('admin')->middleware(['auth', 'admin.auth', \App\Http\Middleware\I
     Route::patch('/brands/{id}', [AdminCategoryBrandController::class, 'updateBrand'])->name('admin.brands.update');
     Route::delete('/brands/{id}', [AdminCategoryBrandController::class, 'destroyBrand'])->name('admin.brands.destroy');
 });
+
+// Vendor product testing and private storefront previews.
+require __DIR__.'/vendor-lab.php';
